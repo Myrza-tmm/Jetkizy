@@ -102,7 +102,7 @@ export default function Mainpage({ currentUser, onLogout }: Props) {
     const userId = (currentUser as any)?.id || savedUser?.id || null;
 
     try {
-      const res = await fetch('http://localhost:5000/api/order', {
+      const res = await fetch('https://jetkizy.onrender.com/api/order', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
