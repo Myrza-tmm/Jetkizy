@@ -14,7 +14,7 @@ export default function App() {
   const handleRegister = async (name: string, phone: string, password: string) => {
     if (!name || !phone || !password) return alert('Барлығын толтыр!');
     try {
-      const res = await fetch('http://localhost:5000/api/register', {
+      const res = await fetch('https://jetkizy.onrender.com/api/register', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name, phone, password }),
@@ -30,7 +30,7 @@ export default function App() {
 
   const handleLogin = async (phone: string, password: string) => {
     try {
-      const res = await fetch('http://localhost:5000/api/login', {
+      const res = await fetch('https://jetkizy.onrender.com/api/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ phone, password }),
