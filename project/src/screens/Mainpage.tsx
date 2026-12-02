@@ -8,7 +8,6 @@ import DeliveryPanel from '../components/DeliveryPanel';
 import CargoPanel from '../components/CargoPanel';
 import ScooterPanel, { SCOOTERS } from '../components/ScooterPanel';
 
-// ✅ ТҮЗЕТІЛДІ: id қосылды — базаға user_id жіберу үшін керек
 type User = { id?: number; name: string; phone: string; password: string } | null;
 type Props = { currentUser: User; onLogout: () => void };
 
@@ -42,7 +41,6 @@ function ClickPicker({ onPick }: { onPick: (lat: number, lng: number) => void })
 type Mode = 'taxi' | 'bus' | 'delivery' | 'cargo' | 'scooter';
 
 export default function Mainpage({ currentUser, onLogout }: Props) {
-  // ✅ ТҮЗЕТІЛДІ: Бұрын 'Арғымақ көшесі' деп бекітіліп тұрған, енді бос
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [fromPos, setFromPos] = useState<[number, number]>([43.235, 76.9]);
@@ -92,12 +90,10 @@ export default function Mainpage({ currentUser, onLogout }: Props) {
     else { setTo(address); setToPos([lat, lng]); }
   };
 
-  // ✅ ЖАҢА: Заказды базаға жіберетін функция
   const handleOrder = async () => {
     if (!to.trim()) return alert('Баратын жерді енгіз!');
     if (!from.trim()) return alert('Қайдан шығатыныңды енгіз!');
 
-    // currentUser-ден id аламыз, болмаса localStorage-тан
     const savedUser = JSON.parse(localStorage.getItem('user') || localStorage.getItem('currentUser') || 'null');
     const userId = (currentUser as any)?.id || savedUser?.id || null;
 
@@ -195,7 +191,6 @@ export default function Mainpage({ currentUser, onLogout }: Props) {
             </div>
             <input value={comment} onChange={(e) => setComment(e.target.value)} placeholder="💬 Жүргізушіге пікір..." style={{ marginTop: 11, width: '100%', boxSizing: 'border-box', padding: '11px 13px', borderRadius: 11, border: '1px solid #EDEDED', outline: 'none', fontSize: 13 }} />
             <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, marginTop: 9 }}><input type="checkbox" checked={forOther} onChange={(e) => setForOther(e.target.checked)} /> Басқа адамға тапсырыс беру</label>
-            {/* ✅ ТҮЗЕТІЛДІ: Бұрын тек alert тұрған, енді handleOrder — базаға жібереді */}
             <button onClick={handleOrder} style={{ marginTop: 11, width: '100%', padding: '14px 0', borderRadius: 13, border: 'none', background: '#1565D8', color: '#fff', fontWeight: 800, fontSize: 15, cursor: 'pointer' }}>{to ? `Тапсырыс беру — ${finalPrice}₸` : 'Баратын жерді енгізіңіз'}</button>
           </>
         )}

@@ -10,7 +10,6 @@ export default function App() {
   const [page, setPage] = useState<'login' | 'register' | 'taxi'>('login');
   const [currentUser, setCurrentUser] = useState<User | null>(null);
 
-  // --- ОСЫ ЖЕРІ БЭКЕНДКЕ ҚОСЫЛҒАН ---
   const handleRegister = async (name: string, phone: string, password: string) => {
     if (!name || !phone || !password) return alert('Барлығын толтыр!');
     try {

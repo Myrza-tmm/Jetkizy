@@ -5,14 +5,12 @@ type Props = {
   goRegister: () => void;
 };
 
-// Телефонды форматтау: +7 777 123 45 67
 function formatPhone(value: string) {
   const digits = value.replace(/\D/g, '');
-  // +7-ден кейін тек 10 сан ғана
   let clean = digits;
   if (clean.startsWith('8')) clean = '7' + clean.slice(1);
   if (!clean.startsWith('7')) clean = '7' + clean;
-  clean = clean.slice(0, 11); // <-- артық сан жазылмайды!
+  clean = clean.slice(0, 11); 
 
   let result = '+7';
   if (clean.length > 1) result += ' ' + clean.slice(1, 4);
@@ -47,7 +45,7 @@ export default function Login({ onLogin, goRegister }: Props) {
             onChange={e => setPhone(formatPhone(e.target.value))}
             placeholder="+7 777 123 45 67"
             inputMode="numeric"
-            maxLength={17} // +7 + бос орындармен бірге 17 таңбадан аспайды
+            maxLength={17} 
           />
         </div>
 

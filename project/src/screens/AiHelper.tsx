@@ -2,9 +2,7 @@ import { useState, useRef, useEffect } from 'react';
 
 type Msg = { id: number; text: string; isAi: boolean };
 
-// ⬇️ ⬇️ ОСЫ ЖЕРГЕ ӨЗІҢНІҢ КІЛТІҢДІ ҚОЙ ⬇️ ⬇️
-const GROQ_API_KEY = 'gsk_ОСЫ_ЖЕРГЕ_КІЛТІҢДІ_ҚОЙ';
-// ⬆️ ⬆️ МЫСАЛЫ: 'gsk_abc123xyz...' ⬆️ ⬆️
+const GROQ_API_KEY = 'gsk';
 
 const pick = (arr: string[]) => arr[Math.floor(Math.random() * arr.length)];
 
@@ -26,7 +24,6 @@ export default function AiHelper() {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' });
   }, [messages, isTyping, isOpen]);
 
-  // ===== 1. НАҒЫЗ ИИ — GROQ =====
   const askGroq = async (userText: string, chatHistory: { role: string; content: string }[]): Promise<string | null> => {
     if (!GROQ_API_KEY || GROQ_API_KEY.includes('ОСЫ_ЖЕРГЕ')) return null;
     try {
@@ -54,7 +51,7 @@ export default function AiHelper() {
           max_tokens: 500,
         }),
       });
-      if (!res.ok) return null; // Лимит бітсе — null қайтарады, жергілікті миға түседі
+      if (!res.ok) return null; 
       const data = await res.json();
       const answer = data?.choices?.[0]?.message?.content;
       return answer && answer.length > 2 ? answer.trim() : null;
@@ -63,7 +60,6 @@ export default function AiHelper() {
     }
   };
 
-  // ===== 2. ТОКЕНСІЗ МИ — GROQ БІТСЕ ҚОСЫЛАДЫ =====
   const thinkLocal = (qRaw: string): string => {
     const q = qRaw.toLowerCase().trim();
     const name = userName ? `, ${userName}` : '';
@@ -152,7 +148,6 @@ export default function AiHelper() {
     const newHistory: { role: 'user' | 'assistant'; content: string }[] = [...history, { role: 'user', content: clean }];
     setHistory(newHistory);
 
-    // 1-қадам: Groq-ты байқа
     const groqAnswer = await askGroq(clean, newHistory);
 
     let answer: string;
@@ -160,7 +155,7 @@ export default function AiHelper() {
       answer = groqAnswer;
       setAiMode('groq');
     } else {
-      // 2-қадам: Groq істемесе / лимит бітсе — жергілікті ми
+
       await new Promise(r => setTimeout(r, 600));
       answer = thinkLocal(clean);
       setAiMode('local');

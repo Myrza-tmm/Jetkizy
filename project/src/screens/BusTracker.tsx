@@ -14,7 +14,6 @@ const stopIcon = new L.Icon({
   iconAnchor: [14, 28],
 });
 
-// ӘР АВТОБУСТЫҢ ӨЗ АЯЛДАМАЛАРЫ — КАРТАДАҒЫ НАҚТЫ КӨШЕЛЕР БОЙЫМЕН
 export const BUS_DATA: Record<string, {
   color: string;
   stops: { name: string; pos: [number, number] }[];
@@ -51,7 +50,6 @@ export const BUS_DATA: Record<string, {
   },
 };
 
-// OSRM-мен жол бойымен маршрут алу
 async function getRoadRoute(stops: { pos: [number, number] }[]): Promise<[number, number][]> {
   try {
     const coordsStr = stops.map(s => `${s.pos[1]},${s.pos[0]}`).join(';');
@@ -64,7 +62,7 @@ async function getRoadRoute(stops: { pos: [number, number] }[]): Promise<[number
       );
     }
   } catch {}
-  // OSRM істемесе — аялдамалар арқылы
+  
   return stops.map(s => s.pos);
 }
 
@@ -72,12 +70,10 @@ export default function BusTracker({ selectedBus }: { selectedBus: string }) {
   const [roadRoute, setRoadRoute] = useState<[number, number][]>([]);
   const [loading, setLoading] = useState(true);
 
-  // Таңдалған автобустың өз автобусы ғана жүреді
   const [busProgress, setBusProgress] = useState(0.05);
 
   const busInfo = BUS_DATA[selectedBus] || BUS_DATA['№ 12'];
 
-  // Басқан сайын жаңа маршрутты OSRM-нен аламыз
   useEffect(() => {
     setLoading(true);
     setBusProgress(0.05);
@@ -87,7 +83,6 @@ export default function BusTracker({ selectedBus }: { selectedBus: string }) {
     });
   }, [selectedBus]);
 
-  // Автобус жол бойымен жүреді
   useEffect(() => {
     const timer = setInterval(() => {
       setBusProgress((p) => (p + 0.0008) % 1);
@@ -119,7 +114,6 @@ export default function BusTracker({ selectedBus }: { selectedBus: string }) {
 
   return (
     <>
-      {/* Тек таңдалған автобустың жолы, оның түсімен */}
       {roadRoute.length > 0 && (
         <Polyline
           positions={roadRoute}
@@ -133,14 +127,12 @@ export default function BusTracker({ selectedBus }: { selectedBus: string }) {
         />
       )}
 
-      {/* Тек осы автобустың аялдамалары */}
       {busInfo.stops.map((s, i) => (
         <Marker key={i} position={s.pos} icon={stopIcon}>
           <Popup>🚏 {i + 1}. {s.name}<br />{selectedBus} тоқтайды</Popup>
         </Marker>
       ))}
 
-      {/* Тек осы автобус, жол бойымен */}
       <Marker position={getBusPos()} icon={busIcon}>
         <Popup>
           🚌 {selectedBus}<br />

@@ -12,7 +12,6 @@ const pool = new Pool({
   ssl: { rejectUnauthorized: false },
 });
 
-// Тарифті сайттан келетін атаудан SQL-дегі атауға ауыстыру
 function normalizeTariff(t) {
   if (!t) return 'econom';
   const s = String(t).toLowerCase();
@@ -63,7 +62,6 @@ app.post('/api/login', async (req, res) => {
   }
 });
 
-// Заказ беру — pgAdmin-дегі calc_price + TRANSACTION қолданылады
 app.post('/api/order', async (req, res) => {
   const { userId, from, to, from_address, to_address, tariff, distance, distance_km, price } = req.body;
   const fromAddr = from_address || from;
