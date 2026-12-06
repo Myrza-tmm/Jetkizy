@@ -3,6 +3,7 @@ import { useState } from 'react';
 type Props = {
   onLogin: (phone: string, password: string) => void;
   goRegister: () => void;
+  goDriverRegister: () => void;
 };
 
 function formatPhone(value: string) {
@@ -10,7 +11,7 @@ function formatPhone(value: string) {
   let clean = digits;
   if (clean.startsWith('8')) clean = '7' + clean.slice(1);
   if (!clean.startsWith('7')) clean = '7' + clean;
-  clean = clean.slice(0, 11); 
+  clean = clean.slice(0, 11);
 
   let result = '+7';
   if (clean.length > 1) result += ' ' + clean.slice(1, 4);
@@ -20,7 +21,7 @@ function formatPhone(value: string) {
   return result;
 }
 
-export default function Login({ onLogin, goRegister }: Props) {
+export default function Login({ onLogin, goRegister, goDriverRegister }: Props) {
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -45,7 +46,7 @@ export default function Login({ onLogin, goRegister }: Props) {
             onChange={e => setPhone(formatPhone(e.target.value))}
             placeholder="+7 777 123 45 67"
             inputMode="numeric"
-            maxLength={17} 
+            maxLength={17}
           />
         </div>
 
@@ -71,6 +72,7 @@ export default function Login({ onLogin, goRegister }: Props) {
 
         <button className="main-btn" onClick={() => onLogin(phone, password)}>Кіру →</button>
         <p className="link">Аккаунт жоқ па? <b onClick={goRegister}>Тіркелу</b></p>
+        <p className="link">Жүргізушісің бе? <b onClick={goDriverRegister} style={{ color: '#8B5CF6' }}>Жүргізуші ретінде тіркелу</b></p>
       </div>
     </div>
   );
