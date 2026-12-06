@@ -99,7 +99,6 @@ export default function App() {
   };
 
   return (
-    // ✅ ЛОГИНДЕ - бұрынғыдай 'page' (көк), ТАКСИДЕ - 'app-root' (толық экран)
     <div className={page === 'taxi' ? 'app-root' : 'page'}>
       {page === 'login' && <Login onLogin={handleLogin} goRegister={() => setPage('register')} goDriverRegister={() => setPage('driver-register')} goDriverLogin={() => setPage('driver-login')} />}
       {page === 'register' && <Registration onRegister={handleRegister} goLogin={() => setPage('login')} />}
