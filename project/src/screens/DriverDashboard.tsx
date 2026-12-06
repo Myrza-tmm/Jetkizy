@@ -1,128 +1,109 @@
 import { useState, useEffect } from 'react';
-import { supabase } from '../supabaseClient';
+import { MapContainer, TileLayer, Marker, Popup, Polyline, useMap } from 'react-leaflet';
+import L from 'leaflet';
+import 'leaflet/dist/leaflet.css';
 
-type User = {
-  name: string;
-  phone: string;
-  carModel?: string;
-  carNumber?: string;
-  car?: string;
-  plate?: string;
-};
+type Props = { currentUser: any; onLogout: () => void };
 
-type Props = {
-  user: User;
-  onLogout: () => void;
-};
+const icon = new L.Icon({
+  iconUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon.png',
+  shadowUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png',
+  iconSize: [25, 41],
+  iconAnchor: [12, 41],
+});
 
-export default function DriverDashboard({ user, onLogout }: Props) {
-  const [orders, setOrders] = useState<any[]>([]);
-  const [isOnline, setIsOnline] = useState(true);
-  const [todayEarnings, setTodayEarnings] = useState(0);
-  const [totalOrders, setTotalOrders] = useState(0);
+// Әзірге мысал заказдар - кейін Supabase-тен келеді
+const ORDERS = [
+  { id: 10, price: 1603, km: 1.61, tariff: 'comfort-plus', from: 'Бостандық ауданы, Алматы', to: 'Василий Клочков көшесі, 168', fromPos: [43.235, 76.9] as [number, number], toPos: [43.245, 76.92] as [number, number] },
+  { id: 9, price: 2364, km: 1.61, tariff: 'business', from: 'Бостандық ауданы, Алматы', to: 'Василий Клочков көшесі, 168', fromPos: [43.235, 76.9] as [number, number], toPos: [43.242, 76.915] as [number, number] },
+];
 
-  const loadOrders = async () => {
-    const { data, error } = await supabase
-      .from('orders')
-      .select('*')
-      .eq('status', 'waiting')
-      .order('created_at', { ascending: false });
-    if (!error && data) setOrders(data);
-  };
+function MapFly({ pos }: { pos: [number, number] }) {
+  const map = useMap();
+  useEffect(() => { map.flyTo(pos, 15); setTimeout(() => map.invalidateSize(), 200); }, [pos, map]);
+  return null;
+}
 
-  const loadStats = async () => {
-    const { data, error } = await supabase
-      .from('orders')
-      .select('price')
-      .eq('driver_phone', user.phone)
-      .in('status', ['accepted', 'completed']);
-    if (!error && data) {
-      setTotalOrders(data.length);
-      setTodayEarnings(data.reduce((sum, o) => sum + (o.price || 0), 0));
-    }
-  };
+export default function DriverPage({ currentUser, onLogout }: Props) {
+  const [online, setOnline] = useState(false);
+  const [selected, setSelected] = useState(ORDERS[0]);
+  const [isMobile, setIsMobile] = useState(window.innerWidth <= 768);
 
   useEffect(() => {
-    loadOrders();
-    loadStats();
-    const interval = setInterval(loadOrders, 3000);
-    return () => clearInterval(interval);
+    const fn = () => setIsMobile(window.innerWidth <= 768);
+    window.addEventListener('resize', fn);
+    return () => window.removeEventListener('resize', fn);
   }, []);
 
-  const handleAccept = async (id: string) => {
-    const { error } = await supabase
-      .from('orders')
-      .update({ status: 'accepted', driver_phone: user.phone })
-      .eq('id', id);
-    if (error) return alert('Қате: ' + error.message);
-    alert('Заказ қабылданды! ✅');
-    loadOrders();
-    loadStats();
-  };
+  const list = (
+    <>
+      {/* Үсті - тек қажеті */}
+      <div style={{ background: '#1565D8', margin: -16, marginBottom: 14, padding: '18px 16px', color: '#fff', borderRadius: isMobile ? '0 0 20px 20px' : 0 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <div>
+            <div style={{ fontSize: 20, fontWeight: 800 }}>Сәлем, {currentUser?.name || 'm'} 👋</div>
+            <div style={{ fontSize: 12, opacity: 0.85, marginTop: 4 }}>{currentUser?.phone || '+7 111 111 11 11'} • {currentUser?.car || 'Kia Picanto • 456IBG23'}</div>
+          </div>
+          <button onClick={onLogout} style={{ background: 'rgba(255,255,255,0.2)', color: '#fff', border: 'none', padding: '8px 14px', borderRadius: 20, fontWeight: 700, fontSize: 12 }}>Шығу</button>
+        </div>
+        <div style={{ display: 'flex', gap: 8, marginTop: 14 }}>
+          <button onClick={() => setOnline(true)} style={{ flex: 1, padding: '11px 0', borderRadius: 12, border: 'none', fontWeight: 800, background: online ? '#fff' : 'rgba(255,255,255,0.2)', color: online ? '#1565D8' : '#fff' }}>🟢 Желіде</button>
+          <button onClick={() => setOnline(false)} style={{ flex: 1, padding: '11px 0', borderRadius: 12, border: 'none', fontWeight: 800, background: !online ? '#fff' : 'rgba(255,255,255,0.2)', color: !online ? '#1565D8' : '#fff' }}>⚪ Офлайн</button>
+        </div>
+        <div style={{ display: 'flex', gap: 12, marginTop: 14, fontSize: 13 }}>
+          <span>💰 Бүгін: <b>25 465 ₸</b></span>
+          <span>📦 Заказ: <b>5</b></span>
+        </div>
+      </div>
 
-  const carName = (user as any).carModel || (user as any).car || 'Көлік';
-  const plate = (user as any).carNumber || (user as any).plate || '';
+      <div style={{ fontWeight: 800, fontSize: 16, marginBottom: 10 }}>Жаңа заказдар</div>
+
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        {ORDERS.map(o => {
+          const active = selected.id === o.id;
+          return (
+            <div key={o.id} onClick={() => setSelected(o)} style={{ border: active ? '2px solid #1565D8' : '1px solid #EDEDED', borderRadius: 16, padding: 14, cursor: 'pointer', background: active ? '#EEF4FF' : '#fff' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                <b>Заказ #{o.id}</b>
+                <b style={{ color: '#1565D8' }}>{o.price} ₸</b>
+              </div>
+              <div style={{ fontSize: 13, color: '#333', marginTop: 8, lineHeight: 1.4 }}>📍 {o.from}<br />🏁 {o.to}</div>
+              <div style={{ fontSize: 12, color: '#888', marginTop: 6 }}>{o.km} км • {o.tariff}</div>
+              <button onClick={(e) => { e.stopPropagation(); alert(`Заказ #${o.id} қабылданды!`); }} style={{ width: '100%', marginTop: 10, padding: '12px 0', borderRadius: 12, border: 'none', background: '#00A651', color: '#fff', fontWeight: 800 }}>Қабылдау ✓</button>
+            </div>
+          );
+        })}
+      </div>
+    </>
+  );
+
+  const map = (
+    <MapContainer center={selected.fromPos} zoom={14} style={{ width: '100%', height: '100%' }} zoomControl={false}>
+      <TileLayer url="https://tile2.maps.2gis.com/tiles?x={x}&y={y}&z={z}&v=1" attribution="&copy; 2GIS" />
+      <MapFly pos={selected.fromPos} />
+      <Marker position={selected.fromPos} icon={icon}><Popup>📍 {selected.from}</Popup></Marker>
+      <Marker position={selected.toPos} icon={icon}><Popup>🏁 {selected.to}</Popup></Marker>
+      <Polyline positions={[selected.fromPos, selected.toPos]} pathOptions={{ color: '#1565D8', weight: 6 }} />
+    </MapContainer>
+  );
+
+  if (isMobile) {
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', height: '100dvh', background: '#fff', overflow: 'hidden' }}>
+        <div style={{ height: '38vh', flexShrink: 0, position: 'relative' }}>{map}</div>
+        <div style={{ flex: 1, overflowY: 'auto', padding: 16 }}>{list}</div>
+      </div>
+    );
+  }
 
   return (
-    <div style={{ minHeight: '100vh', background: '#eef2f7', fontFamily: 'sans-serif', display: 'flex', justifyContent: 'center' }}>
-      <div style={{ width: '100%', maxWidth: 420, background: '#eef2f7', paddingBottom: 20 }}>
-        <div style={{ background: 'linear-gradient(135deg, #2563eb, #1d4ed8)', padding: '20px 16px 24px', borderBottomLeftRadius: 24, borderBottomRightRadius: 24, color: 'white' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-            <div>
-              <div style={{ fontSize: 22, fontWeight: 'bold' }}>Сәлем, {user.name} 👋</div>
-              <div style={{ fontSize: 13, opacity: 0.9, marginTop: 6 }}>{user.phone}</div>
-              <div style={{ fontSize: 13, opacity: 0.9 }}>{carName} • {plate}</div>
-            </div>
-            <button onClick={onLogout} style={{ background: 'rgba(255,255,255,0.2)', border: 'none', color: 'white', padding: '8px 14px', borderRadius: 20, cursor: 'pointer', fontSize: 13, fontWeight: 'bold' }}>Шығу</button>
-          </div>
-          <div style={{ background: 'rgba(255,255,255,0.15)', borderRadius: 16, padding: 14, marginTop: 16, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <div>
-              <div style={{ fontWeight: 'bold', fontSize: 15 }}>{isOnline ? '🟢 Желідесің' : '⚪ Офлайнсың'}</div>
-              <div style={{ fontSize: 12, opacity: 0.9 }}>{isOnline ? 'Заказдар келіп тұр' : 'Заказ алу үшін желіге шық'}</div>
-            </div>
-            <button onClick={() => setIsOnline(!isOnline)} style={{ background: 'white', border: 'none', padding: '9px 14px', borderRadius: 20, fontWeight: 'bold', cursor: 'pointer', fontSize: 13, color: '#1d4ed8' }}>
-              {isOnline ? 'Офлайн' : 'Желіге шығу'}
-            </button>
-          </div>
+    <div style={{ display: 'flex', width: '100vw', height: '100vh', overflow: 'hidden', background: '#fff' }}>
+      <div style={{ width: 420, flexShrink: 0, height: '100vh', overflowY: 'auto', padding: 16, borderRight: '1px solid #EDEDED' }}>{list}</div>
+      <div style={{ flex: 1, height: '100vh', position: 'relative' }}>
+        <div style={{ position: 'absolute', top: 12, left: 12, zIndex: 1000, background: '#fff', padding: '10px 14px', borderRadius: 12, boxShadow: '0 4px 16px rgba(0,0,0,0.2)', fontWeight: 700, fontSize: 13 }}>
+          📍 Заказ #{selected.id} • {selected.price} ₸ • {selected.km} км
         </div>
-
-        <div style={{ padding: '16px' }}>
-          <div style={{ display: 'flex', gap: 12 }}>
-            <div style={{ flex: 1, background: 'white', borderRadius: 16, padding: 16 }}>
-              <div style={{ fontSize: 13, color: '#6b7280' }}>Бүгінгі табыс</div>
-              <div style={{ fontSize: 22, fontWeight: 'bold', marginTop: 4 }}>{todayEarnings} ₸</div>
-            </div>
-            <div style={{ flex: 1, background: 'white', borderRadius: 16, padding: 16 }}>
-              <div style={{ fontSize: 13, color: '#6b7280' }}>Заказдар</div>
-              <div style={{ fontSize: 22, fontWeight: 'bold', marginTop: 4 }}>{totalOrders}</div>
-            </div>
-          </div>
-
-          <h3 style={{ margin: '20px 0 12px', fontSize: 17 }}>📩 Жаңа заказдар</h3>
-
-          {isOnline && orders.length === 0 && (
-            <div style={{ background: 'white', borderRadius: 16, padding: 22, textAlign: 'center', color: '#6b7280', fontSize: 14, lineHeight: 1.5 }}>
-              Әзірге жаңа заказ жоқ.<br />Жолаушы заказ берсе, осы жерге түседі 🚕
-            </div>
-          )}
-
-          {isOnline && orders.map(o => (
-            <div key={o.id} style={{ background: 'white', borderRadius: 16, padding: 16, marginBottom: 12, boxShadow: '0 2px 8px rgba(0,0,0,0.06)' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                <b>Заказ #{String(o.id).slice(-4)}</b>
-                <b style={{ color: '#2563eb' }}>{o.price} ₸</b>
-              </div>
-              <div style={{ marginTop: 10, fontSize: 14, lineHeight: 1.6 }}>
-                <div>📍 {o.from_address}</div>
-                <div>🏁 {o.to_address}</div>
-                <div style={{ color: '#6b7280', fontSize: 13 }}>{o.distance_km} км • {o.tariff}</div>
-              </div>
-              <button onClick={() => handleAccept(o.id)} style={{ width: '100%', marginTop: 12, padding: 13, borderRadius: 12, border: 'none', background: '#22c55e', color: 'white', fontWeight: 'bold', fontSize: 15, cursor: 'pointer' }}>
-                Қабылдау ✅
-              </button>
-            </div>
-          ))}
-        </div>
+        {map}
       </div>
     </div>
   );

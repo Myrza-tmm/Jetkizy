@@ -106,7 +106,7 @@ export default function App() {
       {page === 'driver-register' && <DriverRegistration onDriverRegister={handleDriverRegister} goLogin={() => setPage('login')} />}
       {page === 'driver-login' && <DriverLogin onLogin={handleDriverLogin} goLogin={() => setPage('login')} />}
       {page === 'taxi' && currentUser?.role === 'driver' && (
-        <DriverDashboard user={currentUser} onLogout={handleLogout} />
+        <DriverDashboard currentUser={currentUser} onLogout={handleLogout} />
       )}
       {page === 'taxi' && currentUser?.role !== 'driver' && (
         <Mainpage currentUser={currentUser} onLogout={handleLogout} />
