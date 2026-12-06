@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { MapContainer, TileLayer, Marker, Popup, Polyline, useMap } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
@@ -34,13 +34,14 @@ const icon = new L.Icon({
   iconAnchor: [12, 41],
 });
 
-function MapFly({ pos }: { pos: [number, number] }) {
+// ТҮЗЕТУ 1: тек from-ға емес, екі нүктеге де fitBounds жасаймыз
+function MapFly({ from, to, orderId }: { from: [number, number]; to: [number, number]; orderId: number | undefined }) {
   const map = useMap();
   useEffect(() => {
-    if (!pos || !pos[0] || !pos[1]) return;
-    map.flyTo(pos, 15);
+    if (!orderId) return;
+    map.fitBounds([from, to], { padding: [50, 50], maxZoom: 15 });
     setTimeout(() => map.invalidateSize(), 200);
-  }, [pos, map]);
+  }, [orderId, map]); // ТҮЗЕТУ: pos массивіне емес, orderId-ге байланды
   return null;
 }
 
@@ -58,6 +59,7 @@ export default function DriverDashboard({ currentUser, onLogout }: Props) {
   const [lastEarned, setLastEarned] = useState(0);
   const [loading, setLoading] = useState(true);
   const [isMobile, setIsMobile] = useState(window.innerWidth <= 900);
+  const routeReqId = useRef(0);
 
   useEffect(() => {
     const fn = () => setIsMobile(window.innerWidth <= 900);
@@ -75,14 +77,14 @@ export default function DriverDashboard({ currentUser, onLogout }: Props) {
       .order('id', { ascending: false });
     if (!error && data) {
       setOrders(data as Order[]);
-      if (data.length > 0) {
-        setSelected((prev) => {
-          if (prev && data.find((d: any) => d.id === prev.id)) return prev;
-          return data[0] as Order;
-        });
-      } else {
-        setSelected(null);
-      }
+      // ТҮЗЕТУ 2: ескі selected объектісін емес, жаңа data-дан табаmыз
+      setSelected((prev) => {
+        if (prev) {
+          const fresh = (data as Order[]).find((d) => d.id === prev.id);
+          if (fresh) return fresh; // жаңа координаттармен
+        }
+        return (data[0] as Order) || null;
+      });
     }
     setLoading(false);
   };
@@ -111,6 +113,8 @@ export default function DriverDashboard({ currentUser, onLogout }: Props) {
     return () => { supabase.removeChannel(ch); };
   }, []);
 
+  // ТҮЗЕТУ 3: БАСТЫ ҚАТЕ ОСЫ ЖЕРДЕ ЕДІ
+  // Бұрын [selected] болатын - енді [selected?.id] + бірден route-ты тазалау + ескі fetch-ті елемеу
   useEffect(() => {
     if (!selected || !selected.from_lat || !selected.from_lng || !selected.to_lat || !selected.to_lng) {
       setRoute([]);
@@ -118,11 +122,19 @@ export default function DriverDashboard({ currentUser, onLogout }: Props) {
       setRouteTime(0);
       return;
     }
+
+    // Басқан бойда ескі сызықты өшіреміз, әйтпесе ескі сызық тұрып қалады
+    setRoute([]);
+    const myReq = ++routeReqId.current;
+    
+
     const fetchRoute = async () => {
       try {
         const url = `https://router.project-osrm.org/route/v1/driving/${selected.from_lng},${selected.from_lat};${selected.to_lng},${selected.to_lat}?overview=full&geometries=geojson`;
         const res = await fetch(url);
         const data = await res.json();
+        // Егер осы арада басқа заказ басылса - бұл жауапты елемейміз
+        if (routeReqId.current !== myReq) return;
         if (data.routes?.[0]) {
           setRoute(data.routes[0].geometry.coordinates.map((c: [number, number]) => [c[1], c[0]] as [number, number]));
           setRouteDistance(data.routes[0].distance / 1000);
@@ -133,13 +145,14 @@ export default function DriverDashboard({ currentUser, onLogout }: Props) {
           setRouteTime(Math.round(getKm(selected) * 3));
         }
       } catch {
+        if (routeReqId.current !== myReq) return;
         setRoute([[selected.from_lat!, selected.from_lng!], [selected.to_lat!, selected.to_lng!]]);
         setRouteDistance(getKm(selected));
         setRouteTime(Math.round(getKm(selected) * 3));
       }
     };
     fetchRoute();
-  }, [selected]);
+  }, [selected?.id]); // <-- id өзгерсе ғана қайта жүктеледі
 
   const handleAccept = async (o: Order) => {
     setActiveOrderId(o.id);
@@ -258,17 +271,22 @@ export default function DriverDashboard({ currentUser, onLogout }: Props) {
 
   const mapBlock = (
     <div style={{ width: '100%', height: isMobile ? 300 : 'calc(100vh - 32px)', minHeight: isMobile ? 300 : 560, borderRadius: 16, overflow: 'hidden', background: '#DDD', position: 'relative', zIndex: 1 }}>
-      <MapContainer center={fromPos} zoom={14} style={{ width: '100%', height: '100%' }} zoomControl={false}>
+      {/* ТҮЗЕТУ 4: key={selected?.id} - заказ ауысқанда карта толық қайта салынады */}
+      <MapContainer key={selected?.id ?? 'empty'} center={fromPos} zoom={14} style={{ width: '100%', height: '100%' }} zoomControl={false}>
         <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" attribution="© OpenStreetMap" />
-        <MapFly pos={fromPos} />
+        <MapFly from={fromPos} to={toPos} orderId={selected?.id} />
         <Marker position={fromPos} icon={icon}>
           <Popup><b>А - {selected?.from_address || 'Жолаушы'}</b></Popup>
         </Marker>
         <Marker position={toPos} icon={icon}>
           <Popup><b>Б - {selected?.to_address || 'Межелі жер'}</b></Popup>
         </Marker>
-        {route.length > 1 && <Polyline positions={route} color="#1565D8" weight={5} />}
+        {route.length > 1 && <Polyline key={selected?.id} positions={route} color="#1565D8" weight={5} />}
       </MapContainer>
+      {/* Таңдалған заказдың аты карта үстінде - қайсысы таңдалғаны көрініп тұрады */}
+      <div style={{ position: 'absolute', top: 10, left: 10, zIndex: 1000, background: '#fff', padding: '8px 12px', borderRadius: 20, fontSize: 13, fontWeight: 800, boxShadow: '0 2px 10px rgba(0,0,0,0.15)' }}>
+        {selected ? `Заказ №${selected.id} • ${selected.from_address} → ${selected.to_address}` : 'Заказ таңдалмады'}
+      </div>
     </div>
   );
 
@@ -281,7 +299,6 @@ export default function DriverDashboard({ currentUser, onLogout }: Props) {
     );
   }
 
-  // НОУТ / ДЕСКТОП - сол жақта тізім, оң жақта карта
   return (
     <div style={{ display: 'flex', height: '100vh', background: '#F8F9FA', fontFamily: 'sans-serif', overflow: 'hidden' }}>
       <div style={{ width: 420, minWidth: 420, overflowY: 'auto', padding: 16, background: '#fff', borderRight: '1px solid #E5E7EB' }}>{list}</div>
