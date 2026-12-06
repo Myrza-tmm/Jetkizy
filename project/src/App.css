@@ -100,3 +100,40 @@ body { margin: 0; background: #EEF2FF; }
   .yandex-left { width: auto; }
   .yandex-map { height: 420px; min-height: 420px; }
 }
+
+.yandex-layout {
+  display: flex;
+  gap: 16px;
+  min-height: 100vh;
+}
+
+.yandex-left {
+  flex: 1;
+  max-width: 420px;
+}
+
+.yandex-map {
+  flex: 1;
+  min-height: 500px;
+  border-radius: 16px;
+  overflow: hidden;
+}
+
+/* ТЕЛЕФОНҒА АРНАЛҒАН */
+@media (max-width: 768px) {
+  .yandex-layout {
+    flex-direction: column;
+    min-height: auto;
+  }
+  .yandex-left {
+    max-width: 100%;
+    order: 2;
+  }
+  .yandex-map {
+    order: 1;
+    width: 100% !important;
+    height: 380px !important;
+    min-height: 380px !important;
+    border-radius: 0;
+  }
+}
