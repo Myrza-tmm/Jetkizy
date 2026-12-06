@@ -69,6 +69,13 @@ export default function Mainpage({ currentUser, onLogout }: Props) {
   const [routeDistance, setRouteDistance] = useState(0);
   const [routeTime, setRouteTime] = useState(0);
   const [loadingRoute, setLoadingRoute] = useState(false);
+  const [isMobile, setIsMobile] = useState(window.innerWidth <= 768);
+
+  useEffect(() => {
+    const onResize = () => setIsMobile(window.innerWidth <= 768);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
 
   const selected = TARIFFS.find((t) => t.id === tariff)!;
   const finalPrice = toPos ? Math.round(selected.base + routeDistance * selected.perKm) : selected.base;
@@ -124,60 +131,14 @@ export default function Mainpage({ currentUser, onLogout }: Props) {
     { id: 'scooter', label: '🛴 Самокат', color: '#00B8D4' },
   ];
 
-  return (
-    <>
-      <style>{`
-        * { box-sizing: border-box; }
-        html, body, #root { margin: 0 !important; padding: 0 !important; width: 100%; }
-        .yandex-layout { display: flex; min-height: 100vh; }
-        .yandex-left { flex: 0 0 420px; padding: 16px; background: #fff; }
-        .yandex-map { flex: 1; position: relative; min-height: 100vh; }
-        .yandex-map .leaflet-container { width: 100%; height: 100%; }
-        .mobile-topbar { display: none; }
-        .tariff-row { display: flex; flex-direction: column; gap: 8px; }
-
-        @media (max-width: 768px) {
-          /* Сыртқы көк жолақты өшіру */
-          #root > div, .App { margin: 0 !important; padding: 0 !important; max-width: none !important; width: 100% !important; background: #fff !important; }
-
-          .yandex-layout { display: flex !important; flex-direction: column !important; height: 100dvh !important; min-height: 100dvh !important; overflow: hidden; width: 100% !important; }
-
-          /* Карта - жоғарыда, өз орнында */
-          .yandex-map { position: relative !important; flex: 0 0 42vh !important; width: 100% !important; height: 42vh !important; min-height: 42vh !important; }
-          .yandex-map .leaflet-container { height: 42vh !important; }
-          .map-style-btns { display: none !important; }
-
-          /* Жоғарғы ақ жолақ - картаның үстінде */
-          .mobile-topbar { display: block; position: absolute; top: 12px; left: 12px; right: 12px; z-index: 1001; }
-          .top-pill { display: flex; align-items: center; gap: 12px; background: #fff; border-radius: 999px; padding: 13px 16px; box-shadow: 0 4px 16px rgba(0,0,0,0.2); font-size: 15px; font-weight: 600; }
-
-          /* Парақша - төменде, өз орнында, кесілмейді */
-          .yandex-left { position: static !important; flex: 1 !important; width: 100% !important; max-width: 100% !important; margin: 0 !important; overflow-y: auto !important; border-radius: 22px 22px 0 0; margin-top: -18px !important; z-index: 10; box-shadow: 0 -4px 24px rgba(0,0,0,0.12); padding: 16px 16px 24px; background: #fff; }
-
-          /* AI кнопкасын телефонда жасырамыз - парақшаны жаппауы үшін */
-          .ai-helper-btn, [class*="AiHelper"], [class*="ai-helper"] { display: none !important; }
-
-          .tariff-row { flex-direction: row !important; overflow-x: auto; padding-bottom: 4px; }
-          .tariff-row button { flex-shrink: 0; min-width: 110px; }
-        }
-      `}</style>
-
-      <div className="yandex-layout">
-        <div className="yandex-map">
-          <div className="mobile-topbar">
-            <div className="top-pill">
-              <span onClick={onLogout}>👤</span>
-              <span style={{ flex: 1, textAlign: 'center', color: to ? '#111' : '#999', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                📍 {to || 'Қайда барамыз?'}
-              </span>
-              <span>☰</span>
-            </div>
-          </div>
-
-          <div className="map-style-btns" style={{ position: 'absolute', top: 12, right: 12, zIndex: 1000, display: 'flex', gap: 6, background: '#fff', padding: 5, borderRadius: 12, boxShadow: '0 2px 12px rgba(0,0,0,0.15)' }}>
-            {(Object.keys(MAP_STYLES) as Array<keyof typeof MAP_STYLES>).map((key) => (
-              <button key={key} onClick={() => setMapStyle(key)} style={{ padding: '6px 10px', borderRadius: 8, border: 'none', cursor: 'pointer', fontSize: 12, fontWeight: 700, background: mapStyle === key ? '#111' : '#F0F0F0', color: mapStyle === key ? '#fff' : '#000' }}>{MAP_STYLES[key].name}</button>
-            ))}
+  if (isMobile) {
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', height: '100dvh', width: '100%', overflow: 'hidden', background: '#fff' }}>
+        <div style={{ position: 'relative', width: '100%', height: '40vh', flexShrink: 0 }}>
+          <div style={{ position: 'absolute', top: 12, left: 12, right: 12, zIndex: 1001, display: 'flex', alignItems: 'center', gap: 12, background: '#fff', borderRadius: 999, padding: '13px 16px', boxShadow: '0 4px 16px rgba(0,0,0,0.2)', fontSize: 15, fontWeight: 600 }}>
+            <span onClick={onLogout}>👤</span>
+            <span style={{ flex: 1, textAlign: 'center', color: to ? '#111' : '#999', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>📍 {to || 'Қайда барамыз?'}</span>
+            <span>☰</span>
           </div>
           <MapContainer center={[43.235, 76.9] as [number, number]} zoom={13} style={{ width: '100%', height: '100%' }} zoomControl={false}>
             <TileLayer url={MAP_STYLES[mapStyle].url} attribution="&copy; 2GIS &copy; OpenStreetMap" />
@@ -195,8 +156,8 @@ export default function Mainpage({ currentUser, onLogout }: Props) {
           </MapContainer>
         </div>
 
-        <div className="yandex-left">
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+        <div style={{ flex: 1, overflowY: 'auto', padding: '16px 16px 24px', background: '#fff', borderTopLeftRadius: 20, borderTopRightRadius: 20, marginTop: -14, position: 'relative', zIndex: 10, boxShadow: '0 -4px 20px rgba(0,0,0,0.1)' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
               <div style={{ width: 36, height: 36, borderRadius: 11, background: '#1565D8', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 18 }}>🚖</div>
               <div>
@@ -204,12 +165,12 @@ export default function Mainpage({ currentUser, onLogout }: Props) {
                 <div style={{ fontSize: 12, color: '#888', marginTop: 3 }}>Сәлем, {currentUser?.name || 'Қонақ'} 👋</div>
               </div>
             </div>
-            <button onClick={onLogout} style={{ border: '1px solid #EDEDED', background: '#fff', padding: '7px 12px', borderRadius: 10, fontSize: 12, fontWeight: 600, cursor: 'pointer' }}>Шығу</button>
+            <button onClick={onLogout} style={{ border: '1px solid #EDEDED', background: '#fff', padding: '7px 12px', borderRadius: 10, fontSize: 12, fontWeight: 600 }}>Шығу</button>
           </div>
 
-          <div style={{ display: 'flex', gap: 6, overflowX: 'auto', paddingBottom: 6, marginBottom: 10 }}>
+          <div style={{ display: 'flex', gap: 6, overflowX: 'auto', padding: '2px 2px 8px', marginBottom: 10, minHeight: 42 }}>
             {MODES.map(m => (
-              <button key={m.id} onClick={() => setMode(m.id)} style={{ flexShrink: 0, padding: '9px 13px', borderRadius: 20, border: mode === m.id ? `2px solid ${m.color}` : '1px solid #EDEDED', cursor: 'pointer', fontWeight: 700, fontSize: 13, background: mode === m.id ? `${m.color}14` : '#fff', color: mode === m.id ? m.color : '#555' }}>{m.label}</button>
+              <button key={m.id} onClick={() => setMode(m.id)} style={{ flexShrink: 0, height: 38, padding: '0 14px', borderRadius: 20, border: mode === m.id ? `2px solid ${m.color}` : '1px solid #EDEDED', fontWeight: 700, fontSize: 13, background: mode === m.id ? `${m.color}14` : '#fff', color: mode === m.id ? m.color : '#555' }}>{m.label}</button>
             ))}
           </div>
 
@@ -217,13 +178,13 @@ export default function Mainpage({ currentUser, onLogout }: Props) {
             <>
               <div style={{ background: '#F7F8FA', borderRadius: 15, padding: 5, border: '1px solid #EDEDEF' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 11px' }}>
-                  <span style={{ width: 9, height: 9, borderRadius: '50%', background: '#FF3B30' }} />
-                  <input value={from} onChange={(e) => setFrom(e.target.value)} onFocus={() => setPickMode('from')} placeholder="Қайдан?" style={{ border: 'none', outline: 'none', background: 'transparent', flex: 1, fontSize: 14, fontWeight: 500 }} />
+                  <span style={{ width: 9, height: 9, borderRadius: '50%', background: '#FF3B30', flexShrink: 0 }} />
+                  <input value={from} onChange={(e) => setFrom(e.target.value)} onFocus={() => setPickMode('from')} placeholder="Қайдан?" style={{ border: 'none', outline: 'none', background: 'transparent', flex: 1, fontSize: 14, fontWeight: 500, minWidth: 0 }} />
                 </div>
                 <div style={{ height: 1, background: '#EDEDEF', margin: '0 11px' }} />
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 11px' }}>
-                  <span style={{ width: 9, height: 9, borderRadius: '50%', background: '#1565D8' }} />
-                  <input value={to} onChange={(e) => setTo(e.target.value)} onFocus={() => setPickMode('to')} placeholder={mode === 'delivery' ? 'Қайда жеткізу керек?' : mode === 'cargo' ? 'Қайда тасу керек?' : 'Қайда?'} style={{ border: 'none', outline: 'none', background: 'transparent', flex: 1, fontSize: 14, fontWeight: 500 }} />
+                  <span style={{ width: 9, height: 9, borderRadius: '50%', background: '#1565D8', flexShrink: 0 }} />
+                  <input value={to} onChange={(e) => setTo(e.target.value)} onFocus={() => setPickMode('to')} placeholder={mode === 'delivery' ? 'Қайда жеткізу керек?' : mode === 'cargo' ? 'Қайда тасу керек?' : 'Қайда?'} style={{ border: 'none', outline: 'none', background: 'transparent', flex: 1, fontSize: 14, fontWeight: 500, minWidth: 0 }} />
                 </div>
               </div>
               <div style={{ fontSize: 11, color: '#A0A0A0', marginTop: 6 }}>💡 Картаны басып нүктені таңдай аласың</div>
@@ -239,22 +200,22 @@ export default function Mainpage({ currentUser, onLogout }: Props) {
                 </div>
               )}
               <div style={{ fontWeight: 700, margin: '14px 0 8px' }}>Тарифті таңда</div>
-              <div className="tariff-row">
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                 {TARIFFS.map((t) => {
                   const p = toPos ? Math.round(t.base + routeDistance * t.perKm) : t.base;
                   const active = tariff === t.id;
                   return (
-                    <button key={t.id} onClick={() => setTariff(t.id)} style={{ display: 'flex', alignItems: 'center', gap: 11, padding: '10px 11px', borderRadius: 13, border: active ? `2px solid ${t.color}` : '1px solid #EDEDED', background: '#fff', cursor: 'pointer', textAlign: 'left' }}>
-                      <span style={{ width: 38, height: 38, borderRadius: 11, background: `${t.color}1A`, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 19 }}>{t.icon}</span>
-                      <span style={{ flex: 1 }}><span style={{ display: 'block', fontWeight: 700, fontSize: 14 }}>{t.name}</span><span style={{ display: 'block', fontSize: 12, color: '#888' }}>{t.desc}</span></span>
-                      <span style={{ fontWeight: 800 }}>{p}₸</span>{active && <span style={{ color: t.color }}>✓</span>}
+                    <button key={t.id} onClick={() => setTariff(t.id)} style={{ display: 'flex', alignItems: 'center', gap: 11, padding: '10px 11px', borderRadius: 13, border: active ? `2px solid ${t.color}` : '1px solid #EDEDED', background: '#fff', textAlign: 'left', width: '100%' }}>
+                      <span style={{ width: 38, height: 38, borderRadius: 11, background: `${t.color}1A`, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 19, flexShrink: 0 }}>{t.icon}</span>
+                      <span style={{ flex: 1, minWidth: 0 }}><span style={{ display: 'block', fontWeight: 700, fontSize: 14 }}>{t.name}</span><span style={{ display: 'block', fontSize: 12, color: '#888' }}>{t.desc}</span></span>
+                      <span style={{ fontWeight: 800, flexShrink: 0 }}>{p}₸</span>{active && <span style={{ color: t.color }}>✓</span>}
                     </button>
                   );
                 })}
               </div>
               <input value={comment} onChange={(e) => setComment(e.target.value)} placeholder="💬 Жүргізушіге пікір..." style={{ marginTop: 11, width: '100%', boxSizing: 'border-box', padding: '11px 13px', borderRadius: 11, border: '1px solid #EDEDED', outline: 'none', fontSize: 13 }} />
               <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, marginTop: 9 }}><input type="checkbox" checked={forOther} onChange={(e) => setForOther(e.target.checked)} /> Басқа адамға тапсырыс беру</label>
-              <button onClick={handleOrder} style={{ marginTop: 11, width: '100%', padding: '14px 0', borderRadius: 13, border: 'none', background: '#1565D8', color: '#fff', fontWeight: 800, fontSize: 15, cursor: 'pointer' }}>{to ? `Тапсырыс беру — ${finalPrice}₸` : 'Баратын жерді енгізіңіз'}</button>
+              <button onClick={handleOrder} style={{ marginTop: 11, width: '100%', padding: '14px 0', borderRadius: 13, border: 'none', background: '#1565D8', color: '#fff', fontWeight: 800, fontSize: 15 }}>{to ? `Тапсырыс беру — ${finalPrice}₸` : 'Баратын жерді енгізіңіз'}</button>
             </>
           )}
 
@@ -264,11 +225,11 @@ export default function Mainpage({ currentUser, onLogout }: Props) {
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}><b>🧭 {selectedBus} навигаторы</b><span style={{ fontSize: 11, background: '#fff', padding: '4px 8px', borderRadius: 20, fontWeight: 700, color: '#FF9500' }}>200₸ • 24 мин</span></div>
                 <div style={{ display: 'flex', gap: 6, marginTop: 11 }}>
                   {['№ 12', '№ 65', '№ 120'].map((n) => (
-                    <button key={n} onClick={() => setSelectedBus(n)} style={{ padding: '8px 14px', borderRadius: 20, border: 'none', cursor: 'pointer', fontWeight: 700, background: selectedBus === n ? '#FF9500' : '#fff', color: selectedBus === n ? '#fff' : '#333' }}>{n}</button>
+                    <button key={n} onClick={() => setSelectedBus(n)} style={{ padding: '8px 14px', borderRadius: 20, border: 'none', fontWeight: 700, background: selectedBus === n ? '#FF9500' : '#fff', color: selectedBus === n ? '#fff' : '#333' }}>{n}</button>
                   ))}
                 </div>
               </div>
-              <button onClick={() => alert(`🚌 ${selectedBus} — орын сақталды!`)} style={{ marginTop: 11, width: '100%', padding: '14px 0', borderRadius: 13, border: 'none', background: '#FF9500', color: '#fff', fontWeight: 800, cursor: 'pointer' }}>{selectedBus} — орын алу • 200₸</button>
+              <button onClick={() => alert(`🚌 ${selectedBus} — орын сақталды!`)} style={{ marginTop: 11, width: '100%', padding: '14px 0', borderRadius: 13, border: 'none', background: '#FF9500', color: '#fff', fontWeight: 800 }}>{selectedBus} — орын алу • 200₸</button>
             </>
           )}
 
@@ -280,9 +241,91 @@ export default function Mainpage({ currentUser, onLogout }: Props) {
             <div><div style={{ fontWeight: 700, fontSize: 13 }}>📞 +7 (775) 911-11-11</div><div style={{ fontSize: 11, color: '#888' }}>Телефон арқылы шақыру</div></div><span>→</span>
           </div>
         </div>
-
-        <AiHelper />
       </div>
-    </>
+    );
+  }
+
+  return (
+    <div style={{ display: 'flex', minHeight: '100vh' }}>
+      <div style={{ flex: '0 0 420px', padding: 16, background: '#fff' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
+            <div style={{ width: 36, height: 36, borderRadius: 11, background: '#1565D8', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 18 }}>🚖</div>
+            <div>
+              <div style={{ fontSize: 19, fontWeight: 800, lineHeight: 1 }}>Jetkizy <span style={{ color: '#1565D8' }}>Go</span></div>
+              <div style={{ fontSize: 12, color: '#888', marginTop: 3 }}>Сәлем, {currentUser?.name || 'Қонақ'} 👋</div>
+            </div>
+          </div>
+          <button onClick={onLogout} style={{ border: '1px solid #EDEDED', background: '#fff', padding: '7px 12px', borderRadius: 10, fontSize: 12, fontWeight: 600 }}>Шығу</button>
+        </div>
+        <div style={{ display: 'flex', gap: 6, overflowX: 'auto', paddingBottom: 6, marginBottom: 10 }}>
+          {MODES.map(m => (
+            <button key={m.id} onClick={() => setMode(m.id)} style={{ flexShrink: 0, padding: '9px 13px', borderRadius: 20, border: mode === m.id ? `2px solid ${m.color}` : '1px solid #EDEDED', fontWeight: 700, fontSize: 13, background: mode === m.id ? `${m.color}14` : '#fff', color: mode === m.id ? m.color : '#555' }}>{m.label}</button>
+          ))}
+        </div>
+        {mode !== 'scooter' && (
+          <>
+            <div style={{ background: '#F7F8FA', borderRadius: 15, padding: 5, border: '1px solid #EDEDEF' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 11px' }}>
+                <span style={{ width: 9, height: 9, borderRadius: '50%', background: '#FF3B30' }} />
+                <input value={from} onChange={(e) => setFrom(e.target.value)} onFocus={() => setPickMode('from')} placeholder="Қайдан?" style={{ border: 'none', outline: 'none', background: 'transparent', flex: 1, fontSize: 14 }} />
+              </div>
+              <div style={{ height: 1, background: '#EDEDEF', margin: '0 11px' }} />
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 11px' }}>
+                <span style={{ width: 9, height: 9, borderRadius: '50%', background: '#1565D8' }} />
+                <input value={to} onChange={(e) => setTo(e.target.value)} onFocus={() => setPickMode('to')} placeholder="Қайда?" style={{ border: 'none', outline: 'none', background: 'transparent', flex: 1, fontSize: 14 }} />
+              </div>
+            </div>
+          </>
+        )}
+        {mode === 'taxi' && (
+          <>
+            {toPos && <div style={{ background: '#EEF4FF', borderRadius: 14, padding: '12px 13px', marginTop: 12, display: 'flex', justifyContent: 'space-between' }}><div><b>{loadingRoute ? '⏳ Маршрут...' : `📍 ${routeDistance.toFixed(1)} км • ~${routeTime} мин`}</b></div><div style={{ fontWeight: 800, fontSize: 18, color: '#1565D8' }}>{finalPrice}₸</div></div>}
+            <div style={{ fontWeight: 700, margin: '14px 0 8px' }}>Тарифті таңда</div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              {TARIFFS.map((t) => {
+                const p = toPos ? Math.round(t.base + routeDistance * t.perKm) : t.base;
+                return (
+                  <button key={t.id} onClick={() => setTariff(t.id)} style={{ display: 'flex', alignItems: 'center', gap: 11, padding: '10px 11px', borderRadius: 13, border: tariff === t.id ? `2px solid ${t.color}` : '1px solid #EDEDED', background: '#fff', textAlign: 'left' }}>
+                    <span style={{ width: 38, height: 38, borderRadius: 11, background: `${t.color}1A`, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 19 }}>{t.icon}</span>
+                    <span style={{ flex: 1 }}><span style={{ display: 'block', fontWeight: 700, fontSize: 14 }}>{t.name}</span><span style={{ display: 'block', fontSize: 12, color: '#888' }}>{t.desc}</span></span>
+                    <span style={{ fontWeight: 800 }}>{p}₸</span>
+                  </button>
+                );
+              })}
+            </div>
+            <input value={comment} onChange={(e) => setComment(e.target.value)} placeholder="💬 Жүргізушіге пікір..." style={{ marginTop: 11, width: '100%', boxSizing: 'border-box', padding: '11px 13px', borderRadius: 11, border: '1px solid #EDEDED', fontSize: 13 }} />
+            <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, marginTop: 9 }}><input type="checkbox" checked={forOther} onChange={(e) => setForOther(e.target.checked)} /> Басқа адамға тапсырыс беру</label>
+            <button onClick={handleOrder} style={{ marginTop: 11, width: '100%', padding: '14px 0', borderRadius: 13, border: 'none', background: '#1565D8', color: '#fff', fontWeight: 800, fontSize: 15 }}>{to ? `Тапсырыс беру — ${finalPrice}₸` : 'Баратын жерді енгізіңіз'}</button>
+          </>
+        )}
+        {mode === 'bus' && <button onClick={() => alert(`🚌 ${selectedBus} — орын сақталды!`)} style={{ marginTop: 11, width: '100%', padding: '14px 0', borderRadius: 13, border: 'none', background: '#FF9500', color: '#fff', fontWeight: 800 }}>{selectedBus} — орын алу • 200₸</button>}
+        {mode === 'delivery' && <DeliveryPanel distance={routeDistance} timeMin={routeTime} hasDestination={!!toPos} onOrder={(price) => alert(`📦 Жеткізу қабылданды!\n${from} → ${to}\nБаға: ${price}₸ • ~${routeTime} мин`)} />}
+        {mode === 'cargo' && <CargoPanel distance={routeDistance} timeMin={routeTime} hasDestination={!!toPos} onOrder={(price, name, loaders) => alert(`🚚 Жүк қабылданды!\n${name} • ${price}₸\nЖүк тиеуші: ${loaders ? 'Иә' : 'Жоқ'}`)} />}
+        {mode === 'scooter' && <ScooterPanel />}
+      </div>
+      <div style={{ flex: 1, position: 'relative', minHeight: '100vh' }}>
+        <div style={{ position: 'absolute', top: 12, right: 12, zIndex: 1000, display: 'flex', gap: 6, background: '#fff', padding: 5, borderRadius: 12, boxShadow: '0 2px 12px rgba(0,0,0,0.15)' }}>
+          {(Object.keys(MAP_STYLES) as Array<keyof typeof MAP_STYLES>).map((key) => (
+            <button key={key} onClick={() => setMapStyle(key)} style={{ padding: '6px 10px', borderRadius: 8, border: 'none', fontSize: 12, fontWeight: 700, background: mapStyle === key ? '#111' : '#F0F0F0', color: mapStyle === key ? '#fff' : '#000' }}>{MAP_STYLES[key].name}</button>
+          ))}
+        </div>
+        <MapContainer center={[43.235, 76.9] as [number, number]} zoom={13} style={{ width: '100%', height: '100%' }} zoomControl={false}>
+          <TileLayer url={MAP_STYLES[mapStyle].url} attribution="&copy; 2GIS &copy; OpenStreetMap" />
+          <MapResizer />
+          <ClickPicker onPick={handlePick} />
+          <Marker position={fromPos} icon={icon}><Popup>Шығатын жер: {from}</Popup></Marker>
+          {toPos && <Marker position={toPos} icon={icon}><Popup>Баратын жер: {to}</Popup></Marker>}
+          {(mode === 'taxi' || mode === 'delivery' || mode === 'cargo') && route.length > 0 && (
+            <Polyline positions={route} pathOptions={{ color: mode === 'delivery' ? '#00A651' : mode === 'cargo' ? '#7C4DFF' : '#1565D8', weight: 6, opacity: 0.95 }} />
+          )}
+          {mode === 'bus' && <BusTracker selectedBus={selectedBus} />}
+          {mode === 'scooter' && SCOOTERS.map(s => (
+            <Marker key={s.id} position={s.pos} icon={icon}><Popup>🛴 {s.name}<br />🔋 {s.battery}% • {s.price}</Popup></Marker>
+          ))}
+        </MapContainer>
+      </div>
+      <AiHelper />
+    </div>
   );
 }
