@@ -34,14 +34,24 @@ const icon = new L.Icon({
   iconAnchor: [12, 41],
 });
 
-// ТҮЗЕТУ 1: тек from-ға емес, екі нүктеге де fitBounds жасаймыз
+async function geocodeAddress(address: string): Promise<[number, number] | null> {
+  try {
+    const res = await fetch(
+      `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(address + ', Алматы')}&limit=1`
+    );
+    const data = await res.json();
+    if (data[0]) return [parseFloat(data[0].lat), parseFloat(data[0].lon)];
+  } catch {}
+  return null;
+}
+
 function MapFly({ from, to, orderId }: { from: [number, number]; to: [number, number]; orderId: number | undefined }) {
   const map = useMap();
   useEffect(() => {
     if (!orderId) return;
     map.fitBounds([from, to], { padding: [50, 50], maxZoom: 15 });
     setTimeout(() => map.invalidateSize(), 200);
-  }, [orderId, map]); // ТҮЗЕТУ: pos массивіне емес, orderId-ге байланды
+  }, [orderId, map]);
   return null;
 }
 
@@ -59,6 +69,8 @@ export default function DriverDashboard({ currentUser, onLogout }: Props) {
   const [lastEarned, setLastEarned] = useState(0);
   const [loading, setLoading] = useState(true);
   const [isMobile, setIsMobile] = useState(window.innerWidth <= 900);
+  const [geoFrom, setGeoFrom] = useState<[number, number] | null>(null);
+  const [geoTo, setGeoTo] = useState<[number, number] | null>(null);
   const routeReqId = useRef(0);
 
   useEffect(() => {
@@ -77,11 +89,10 @@ export default function DriverDashboard({ currentUser, onLogout }: Props) {
       .order('id', { ascending: false });
     if (!error && data) {
       setOrders(data as Order[]);
-      // ТҮЗЕТУ 2: ескі selected объектісін емес, жаңа data-дан табаmыз
       setSelected((prev) => {
         if (prev) {
           const fresh = (data as Order[]).find((d) => d.id === prev.id);
-          if (fresh) return fresh; // жаңа координаттармен
+          if (fresh) return fresh;
         }
         return (data[0] as Order) || null;
       });
@@ -113,46 +124,62 @@ export default function DriverDashboard({ currentUser, onLogout }: Props) {
     return () => { supabase.removeChannel(ch); };
   }, []);
 
-  // ТҮЗЕТУ 3: БАСТЫ ҚАТЕ ОСЫ ЖЕРДЕ ЕДІ
-  // Бұрын [selected] болатын - енді [selected?.id] + бірден route-ты тазалау + ескі fetch-ті елемеу
-  useEffect(() => {
-    if (!selected || !selected.from_lat || !selected.from_lng || !selected.to_lat || !selected.to_lng) {
-      setRoute([]);
-      setRouteDistance(0);
-      setRouteTime(0);
-      return;
-    }
+  const fromPos: [number, number] =
+    geoFrom ??
+    (selected?.from_lat && selected?.from_lng ? [selected.from_lat, selected.from_lng] : DEFAULT_FROM);
+  const toPos: [number, number] =
+    geoTo ??
+    (selected?.to_lat && selected?.to_lng ? [selected.to_lat, selected.to_lng] : DEFAULT_TO);
 
-    // Басқан бойда ескі сызықты өшіреміз, әйтпесе ескі сызық тұрып қалады
+  useEffect(() => {
+    if (!selected?.from_address || !selected?.to_address) return;
+    setGeoFrom(null);
+    setGeoTo(null);
+    let cancelled = false;
+    (async () => {
+      const f = await geocodeAddress(selected.from_address);
+      const t = await geocodeAddress(selected.to_address);
+      if (!cancelled) {
+        if (f) setGeoFrom(f);
+        if (t) setGeoTo(t);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [selected?.id]);
+
+  useEffect(() => {
+    if (!selected) return;
     setRoute([]);
     const myReq = ++routeReqId.current;
-    
-
+    const fLat = fromPos[0];
+    const fLng = fromPos[1];
+    const tLat = toPos[0];
+    const tLng = toPos[1];
     const fetchRoute = async () => {
       try {
-        const url = `https://router.project-osrm.org/route/v1/driving/${selected.from_lng},${selected.from_lat};${selected.to_lng},${selected.to_lat}?overview=full&geometries=geojson`;
+        const url = `https://router.project-osrm.org/route/v1/driving/${fLng},${fLat};${tLng},${tLat}?overview=full&geometries=geojson`;
         const res = await fetch(url);
         const data = await res.json();
-        // Егер осы арада басқа заказ басылса - бұл жауапты елемейміз
         if (routeReqId.current !== myReq) return;
         if (data.routes?.[0]) {
           setRoute(data.routes[0].geometry.coordinates.map((c: [number, number]) => [c[1], c[0]] as [number, number]));
           setRouteDistance(data.routes[0].distance / 1000);
           setRouteTime(Math.round(data.routes[0].duration / 60));
         } else {
-          setRoute([[selected.from_lat!, selected.from_lng!], [selected.to_lat!, selected.to_lng!]]);
+          setRoute([[fLat, fLng], [tLat, tLng]]);
           setRouteDistance(getKm(selected));
           setRouteTime(Math.round(getKm(selected) * 3));
         }
       } catch {
         if (routeReqId.current !== myReq) return;
-        setRoute([[selected.from_lat!, selected.from_lng!], [selected.to_lat!, selected.to_lng!]]);
+        setRoute([[fLat, fLng], [tLat, tLng]]);
         setRouteDistance(getKm(selected));
         setRouteTime(Math.round(getKm(selected) * 3));
       }
     };
     fetchRoute();
-  }, [selected?.id]); // <-- id өзгерсе ғана қайта жүктеледі
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selected?.id, geoFrom, geoTo]);
 
   const handleAccept = async (o: Order) => {
     setActiveOrderId(o.id);
@@ -192,13 +219,6 @@ export default function DriverDashboard({ currentUser, onLogout }: Props) {
     setSelected(remaining.length > 0 ? remaining[0] : null);
   };
 
-  const fromPos: [number, number] = selected?.from_lat && selected?.from_lng
-    ? [selected.from_lat, selected.from_lng]
-    : DEFAULT_FROM;
-  const toPos: [number, number] = selected?.to_lat && selected?.to_lng
-    ? [selected.to_lat, selected.to_lng]
-    : DEFAULT_TO;
-
   const statusText = status === 'to_pickup' ? '🚖 Жолаушыға бара жатырсың' : status === 'to_destination' ? '🛣️ Жолаушыны жеткізіп жатырсың' : status === 'done' ? '✅ Жеткізілді' : '';
   const statusColor = status === 'done' ? '#00A651' : '#FF9500';
 
@@ -227,12 +247,6 @@ export default function DriverDashboard({ currentUser, onLogout }: Props) {
         <div style={{ background: statusColor, color: '#fff', borderRadius: 16, padding: 14, marginBottom: 12 }}>
           <div style={{ fontWeight: 800, fontSize: 15 }}>{statusText}</div>
           <div style={{ fontSize: 13, marginTop: 6, opacity: 0.95 }}>Заказ #{activeOrderId} • {routeDistance.toFixed(1)} км • ⏱ ~{routeTime} мин</div>
-          <div style={{ display: 'flex', gap: 6, marginTop: 12, fontSize: 11, fontWeight: 700 }}>
-            <span style={{ flex: 1, textAlign: 'center', background: 'rgba(255,255,255,0.25)', padding: '7px 0', borderRadius: 8 }}>✓ Қабылданды</span>
-            <span style={{ flex: 1, textAlign: 'center', background: status === 'to_pickup' ? '#fff' : 'rgba(255,255,255,0.25)', color: status === 'to_pickup' ? statusColor : '#fff', padding: '7px 0', borderRadius: 8 }}>📍 Барамын</span>
-            <span style={{ flex: 1, textAlign: 'center', background: status === 'to_destination' ? '#fff' : 'rgba(255,255,255,0.25)', color: status === 'to_destination' ? statusColor : '#fff', padding: '7px 0', borderRadius: 8 }}>🛣 Жеткіземін</span>
-            <span style={{ flex: 1, textAlign: 'center', background: status === 'done' ? '#fff' : 'rgba(255,255,255,0.25)', color: status === 'done' ? statusColor : '#fff', padding: '7px 0', borderRadius: 8 }}>✅ Жеттім</span>
-          </div>
           {status === 'to_pickup' && <button onClick={handleArrived} style={{ width: '100%', marginTop: 12, padding: '14px 0', borderRadius: 12, border: 'none', background: '#fff', color: statusColor, fontWeight: 800 }}>📍 Бардым / Алдым</button>}
           {status === 'to_destination' && <button onClick={handleFinish} style={{ width: '100%', marginTop: 12, padding: '14px 0', borderRadius: 12, border: 'none', background: '#fff', color: statusColor, fontWeight: 800 }}>🏁 Жеттім - Аяқтау</button>}
           {status === 'done' && <button onClick={handleNewOrder} style={{ width: '100%', marginTop: 12, padding: '14px 0', borderRadius: 12, border: 'none', background: '#fff', color: statusColor, fontWeight: 800 }}>🔄 Жаңа заказ күту</button>}
@@ -271,7 +285,6 @@ export default function DriverDashboard({ currentUser, onLogout }: Props) {
 
   const mapBlock = (
     <div style={{ width: '100%', height: isMobile ? 300 : 'calc(100vh - 32px)', minHeight: isMobile ? 300 : 560, borderRadius: 16, overflow: 'hidden', background: '#DDD', position: 'relative', zIndex: 1 }}>
-      {/* ТҮЗЕТУ 4: key={selected?.id} - заказ ауысқанда карта толық қайта салынады */}
       <MapContainer key={selected?.id ?? 'empty'} center={fromPos} zoom={14} style={{ width: '100%', height: '100%' }} zoomControl={false}>
         <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" attribution="© OpenStreetMap" />
         <MapFly from={fromPos} to={toPos} orderId={selected?.id} />
@@ -283,7 +296,6 @@ export default function DriverDashboard({ currentUser, onLogout }: Props) {
         </Marker>
         {route.length > 1 && <Polyline key={selected?.id} positions={route} color="#1565D8" weight={5} />}
       </MapContainer>
-      {/* Таңдалған заказдың аты карта үстінде - қайсысы таңдалғаны көрініп тұрады */}
       <div style={{ position: 'absolute', top: 10, left: 10, zIndex: 1000, background: '#fff', padding: '8px 12px', borderRadius: 20, fontSize: 13, fontWeight: 800, boxShadow: '0 2px 10px rgba(0,0,0,0.15)' }}>
         {selected ? `Заказ №${selected.id} • ${selected.from_address} → ${selected.to_address}` : 'Заказ таңдалмады'}
       </div>
