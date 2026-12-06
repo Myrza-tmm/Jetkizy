@@ -69,7 +69,6 @@ export default function Mainpage({ currentUser, onLogout }: Props) {
   const [routeDistance, setRouteDistance] = useState(0);
   const [routeTime, setRouteTime] = useState(0);
   const [loadingRoute, setLoadingRoute] = useState(false);
-  const [sheetOpen, setSheetOpen] = useState(true);
 
   const selected = TARIFFS.find((t) => t.id === tariff)!;
   const finalPrice = toPos ? Math.round(selected.base + routeDistance * selected.perKm) : selected.base;
@@ -129,49 +128,74 @@ export default function Mainpage({ currentUser, onLogout }: Props) {
     <>
       <style>{`
         * { box-sizing: border-box; }
-        body { margin: 0 !important; padding: 0 !important; }
+        html, body, #root { margin: 0 !important; padding: 0 !important; width: 100%; }
         .yandex-layout { display: flex; min-height: 100vh; }
         .yandex-left { flex: 0 0 420px; padding: 16px; background: #fff; }
         .yandex-map { flex: 1; position: relative; min-height: 100vh; }
         .yandex-map .leaflet-container { width: 100%; height: 100%; }
-        .sheet-handle { display: none; }
         .mobile-topbar { display: none; }
         .tariff-row { display: flex; flex-direction: column; gap: 8px; }
 
         @media (max-width: 768px) {
-          .yandex-layout { display: block; position: relative; height: 100dvh; min-height: 100dvh; overflow: hidden; width: 100vw; margin: 0; }
-          .yandex-map { position: absolute !important; inset: 0 !important; width: 100% !important; height: 100dvh !important; min-height: 100dvh !important; z-index: 1; }
-          .yandex-map .leaflet-container { height: 100dvh !important; }
+          /* Сыртқы көк жолақты өшіру */
+          #root > div, .App { margin: 0 !important; padding: 0 !important; max-width: none !important; width: 100% !important; background: #fff !important; }
 
-          /* Карта стилін телефонда жасырамыз */
+          .yandex-layout { display: flex !important; flex-direction: column !important; height: 100dvh !important; min-height: 100dvh !important; overflow: hidden; width: 100% !important; }
+
+          /* Карта - жоғарыда, өз орнында */
+          .yandex-map { position: relative !important; flex: 0 0 42vh !important; width: 100% !important; height: 42vh !important; min-height: 42vh !important; }
+          .yandex-map .leaflet-container { height: 42vh !important; }
           .map-style-btns { display: none !important; }
 
-          /* ЖОҒАРЫДА БІР ҒАНА АҚ ЖОЛАҚ */
+          /* Жоғарғы ақ жолақ - картаның үстінде */
           .mobile-topbar { display: block; position: absolute; top: 12px; left: 12px; right: 12px; z-index: 1001; }
           .top-pill { display: flex; align-items: center; gap: 12px; background: #fff; border-radius: 999px; padding: 13px 16px; box-shadow: 0 4px 16px rgba(0,0,0,0.2); font-size: 15px; font-weight: 600; }
 
-          /* ТӨМЕНГІ ПАРАҚША - шетіне дейін */
-          .yandex-left { position: absolute !important; left: 0; right: 0; bottom: 0; z-index: 1002; width: 100% !important; max-width: 100% !important; margin: 0 !important; max-height: 62vh; overflow-y: auto; border-radius: 22px 22px 0 0; box-shadow: 0 -4px 24px rgba(0,0,0,0.18); padding: 8px 16px 20px; background: #fff; }
-          .yandex-left.collapsed { max-height: 200px; overflow: hidden; }
-          .sheet-handle { display: block; width: 44px; height: 5px; background: #D9D9D9; border-radius: 10px; margin: 2px auto 10px; cursor: pointer; }
+          /* Парақша - төменде, өз орнында, кесілмейді */
+          .yandex-left { position: static !important; flex: 1 !important; width: 100% !important; max-width: 100% !important; margin: 0 !important; overflow-y: auto !important; border-radius: 22px 22px 0 0; margin-top: -18px !important; z-index: 10; box-shadow: 0 -4px 24px rgba(0,0,0,0.12); padding: 16px 16px 24px; background: #fff; }
+
+          /* AI кнопкасын телефонда жасырамыз - парақшаны жаппауы үшін */
+          .ai-helper-btn, [class*="AiHelper"], [class*="ai-helper"] { display: none !important; }
+
           .tariff-row { flex-direction: row !important; overflow-x: auto; padding-bottom: 4px; }
-          .tariff-row button { flex-shrink: 0; min-width: 105px; }
+          .tariff-row button { flex-shrink: 0; min-width: 110px; }
         }
       `}</style>
 
       <div className="yandex-layout">
-        <div className="mobile-topbar">
-          <div className="top-pill">
-            <span onClick={onLogout}>👤</span>
-            <span style={{ flex: 1, textAlign: 'center', color: to ? '#111' : '#999', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} onClick={() => setSheetOpen(true)}>
-              📍 {to || 'Қайда барамыз?'}
-            </span>
-            <span onClick={() => setSheetOpen(!sheetOpen)}>☰</span>
+        <div className="yandex-map">
+          <div className="mobile-topbar">
+            <div className="top-pill">
+              <span onClick={onLogout}>👤</span>
+              <span style={{ flex: 1, textAlign: 'center', color: to ? '#111' : '#999', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                📍 {to || 'Қайда барамыз?'}
+              </span>
+              <span>☰</span>
+            </div>
           </div>
+
+          <div className="map-style-btns" style={{ position: 'absolute', top: 12, right: 12, zIndex: 1000, display: 'flex', gap: 6, background: '#fff', padding: 5, borderRadius: 12, boxShadow: '0 2px 12px rgba(0,0,0,0.15)' }}>
+            {(Object.keys(MAP_STYLES) as Array<keyof typeof MAP_STYLES>).map((key) => (
+              <button key={key} onClick={() => setMapStyle(key)} style={{ padding: '6px 10px', borderRadius: 8, border: 'none', cursor: 'pointer', fontSize: 12, fontWeight: 700, background: mapStyle === key ? '#111' : '#F0F0F0', color: mapStyle === key ? '#fff' : '#000' }}>{MAP_STYLES[key].name}</button>
+            ))}
+          </div>
+          <MapContainer center={[43.235, 76.9] as [number, number]} zoom={13} style={{ width: '100%', height: '100%' }} zoomControl={false}>
+            <TileLayer url={MAP_STYLES[mapStyle].url} attribution="&copy; 2GIS &copy; OpenStreetMap" />
+            <MapResizer />
+            <ClickPicker onPick={handlePick} />
+            <Marker position={fromPos} icon={icon}><Popup>Шығатын жер: {from}</Popup></Marker>
+            {toPos && <Marker position={toPos} icon={icon}><Popup>Баратын жер: {to}</Popup></Marker>}
+            {(mode === 'taxi' || mode === 'delivery' || mode === 'cargo') && route.length > 0 && (
+              <Polyline positions={route} pathOptions={{ color: mode === 'delivery' ? '#00A651' : mode === 'cargo' ? '#7C4DFF' : '#1565D8', weight: 6, opacity: 0.95 }} />
+            )}
+            {mode === 'bus' && <BusTracker selectedBus={selectedBus} />}
+            {mode === 'scooter' && SCOOTERS.map(s => (
+              <Marker key={s.id} position={s.pos} icon={icon}><Popup>🛴 {s.name}<br />🔋 {s.battery}% • {s.price}</Popup></Marker>
+            ))}
+          </MapContainer>
         </div>
 
-        <div className={`yandex-left ${!sheetOpen ? 'collapsed' : ''}`}>
-          <div className="sheet-handle" onClick={() => setSheetOpen(!sheetOpen)} />
+        <div className="yandex-left">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
               <div style={{ width: 36, height: 36, borderRadius: 11, background: '#1565D8', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 18 }}>🚖</div>
@@ -255,28 +279,6 @@ export default function Mainpage({ currentUser, onLogout }: Props) {
           <div style={{ marginTop: 14, background: '#F7F8FA', borderRadius: 13, padding: '10px 13px', display: 'flex', justifyContent: 'space-between' }}>
             <div><div style={{ fontWeight: 700, fontSize: 13 }}>📞 +7 (775) 911-11-11</div><div style={{ fontSize: 11, color: '#888' }}>Телефон арқылы шақыру</div></div><span>→</span>
           </div>
-        </div>
-
-        <div className="yandex-map">
-          <div className="map-style-btns" style={{ position: 'absolute', top: 12, right: 12, zIndex: 1000, display: 'flex', gap: 6, background: '#fff', padding: 5, borderRadius: 12, boxShadow: '0 2px 12px rgba(0,0,0,0.15)' }}>
-            {(Object.keys(MAP_STYLES) as Array<keyof typeof MAP_STYLES>).map((key) => (
-              <button key={key} onClick={() => setMapStyle(key)} style={{ padding: '6px 10px', borderRadius: 8, border: 'none', cursor: 'pointer', fontSize: 12, fontWeight: 700, background: mapStyle === key ? '#111' : '#F0F0F0', color: mapStyle === key ? '#fff' : '#000' }}>{MAP_STYLES[key].name}</button>
-            ))}
-          </div>
-          <MapContainer center={[43.235, 76.9] as [number, number]} zoom={13} style={{ width: '100%', height: '100%' }} zoomControl={false}>
-            <TileLayer url={MAP_STYLES[mapStyle].url} attribution="&copy; 2GIS &copy; OpenStreetMap" />
-            <MapResizer />
-            <ClickPicker onPick={handlePick} />
-            <Marker position={fromPos} icon={icon}><Popup>Шығатын жер: {from}</Popup></Marker>
-            {toPos && <Marker position={toPos} icon={icon}><Popup>Баратын жер: {to}</Popup></Marker>}
-            {(mode === 'taxi' || mode === 'delivery' || mode === 'cargo') && route.length > 0 && (
-              <Polyline positions={route} pathOptions={{ color: mode === 'delivery' ? '#00A651' : mode === 'cargo' ? '#7C4DFF' : '#1565D8', weight: 6, opacity: 0.95 }} />
-            )}
-            {mode === 'bus' && <BusTracker selectedBus={selectedBus} />}
-            {mode === 'scooter' && SCOOTERS.map(s => (
-              <Marker key={s.id} position={s.pos} icon={icon}><Popup>🛴 {s.name}<br />🔋 {s.battery}% • {s.price}</Popup></Marker>
-            ))}
-          </MapContainer>
         </div>
 
         <AiHelper />
