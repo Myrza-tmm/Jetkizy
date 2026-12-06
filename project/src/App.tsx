@@ -6,6 +6,7 @@ import DriverRegistration from './screens/DriverRegistration';
 import DriverLogin from './screens/DriverLogin';
 import Mainpage from './screens/Mainpage';
 import DriverDashboard from './screens/DriverDashboard';
+import { supabase } from './supabaseClient';
 
 type User = { 
   id?: number;
@@ -25,64 +26,52 @@ export default function App() {
   const handleRegister = async (name: string, phone: string, password: string) => {
     if (!name || !phone || !password) return alert('Барлығын толтыр!');
     try {
-      const res = await fetch('https://jetkizy.onrender.com/api/register', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, phone, password }),
-      });
-      const data = await res.json();
-      if (!res.ok) return alert(data.message || 'Қате!');
-      setCurrentUser({ ...data.user, password, role: 'passenger' });
+      // Алдымен мұндай нөмір бар ма деп тексереміз
+      const { data: existing } = await supabase.from('users').select('id').eq('phone', phone).maybeSingle();
+      if (existing) return alert('Бұл нөмірмен аккаунт бар, кіріңіз!');
+
+      const { data, error } = await supabase.from('users').insert([{ name, phone, password }]).select().single();
+      if (error) throw error;
+      setCurrentUser({ ...data, password, role: 'passenger' });
       setPage('taxi');
-    } catch (e) {
-      alert('Бэкенд істемей тұр!');
+    } catch (e: any) {
+      alert('Қате: ' + e.message);
     }
   };
 
   const handleDriverRegister = async (name: string, phone: string, password: string, carModel: string, carNumber: string, license: string) => {
     if (!name || !phone || !password || !carModel || !carNumber || !license) return alert('Барлығын толтыр!');
     try {
-      const res = await fetch('https://jetkizy.onrender.com/api/driver-register', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, phone, password, carModel, carNumber, license }),
-      });
-      const data = await res.json();
-      if (!res.ok) return alert(data.message || 'Қате!');
-      setCurrentUser({ ...data.user, password, role: 'driver', carModel, carNumber, license });
+      const { data: userData, error: userError } = await supabase.from('users').insert([{ name, phone, password }]).select().single();
+      if (userError) throw userError;
+
+      const { error: driverError } = await supabase.from('drivers').insert([{ phone, car_model: carModel, car_number: carNumber, license }]);
+      if (driverError) throw driverError;
+
+      setCurrentUser({ ...userData, password, role: 'driver', carModel, carNumber, license });
       setPage('taxi');
-    } catch (e) {
-      alert('Бэкенд істемей тұр!');
+    } catch (e: any) {
+      alert('Қате: ' + e.message);
     }
   };
 
   const handleLogin = async (phone: string, password: string) => {
     try {
-      const res = await fetch('https://jetkizy.onrender.com/api/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ phone, password }),
-      });
-      const data = await res.json();
-      if (!res.ok) return alert(data.message || 'Нөмір немесе құпия сөз қате!');
+      const { data: user, error } = await supabase.from('users').select('*').eq('phone', phone).maybeSingle();
+      if (error) throw error;
+      if (!user) return alert('Бұл нөмірмен аккаунт табылмады!');
+      if (user.password !== password) return alert('Нөмір немесе құпия сөз қате!');
 
-      let role = 'passenger';
-      try {
-        const dRes = await fetch('https://jetkizy.onrender.com/api/drivers');
-        const drivers = await dRes.json();
-        const found = Array.isArray(drivers) ? drivers.find((d: any) => d.phone === phone) : null;
-        if (found) {
-          role = 'driver';
-          setCurrentUser({ ...data.user, password, role, carModel: found.car_model, carNumber: found.car_number, license: found.license });
-        } else {
-          setCurrentUser({ ...data.user, password, role });
-        }
-      } catch {
-        setCurrentUser({ ...data.user, password, role });
+      // Жүргізуші ме деп тексереміз
+      const { data: driver } = await supabase.from('drivers').select('*').eq('phone', phone).maybeSingle();
+      if (driver) {
+        setCurrentUser({ ...user, password, role: 'driver', carModel: driver.car_model, carNumber: driver.car_number, license: driver.license });
+      } else {
+        setCurrentUser({ ...user, password, role: 'passenger' });
       }
       setPage('taxi');
-    } catch (e) {
-      alert('Бэкендке қосыла алмады!');
+    } catch (e: any) {
+      alert('Қате: ' + e.message);
     }
   };
 
@@ -90,23 +79,18 @@ export default function App() {
   const handleDriverLogin = async (phone: string, password: string) => {
     if (!phone || !password) return alert('Барлығын толтыр!');
     try {
-      const res = await fetch('https://jetkizy.onrender.com/api/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ phone, password }),
-      });
-      const data = await res.json();
-      if (!res.ok) return alert(data.message || 'Нөмір немесе құпия сөз қате!');
+      const { data: user, error } = await supabase.from('users').select('*').eq('phone', phone).maybeSingle();
+      if (error) throw error;
+      if (!user) return alert('Бұл нөмірмен аккаунт табылмады!');
+      if (user.password !== password) return alert('Нөмір немесе құпия сөз қате!');
 
-      const dRes = await fetch('https://jetkizy.onrender.com/api/drivers');
-      const drivers = await dRes.json();
-      const found = Array.isArray(drivers) ? drivers.find((d: any) => d.phone === phone) : null;
-      if (!found) return alert('Бұл нөмір жүргізуші ретінде тіркелмеген! Алдымен жүргізуші болып тіркел.');
+      const { data: driver } = await supabase.from('drivers').select('*').eq('phone', phone).maybeSingle();
+      if (!driver) return alert('Бұл нөмір жүргізуші ретінде тіркелмеген! Алдымен жүргізуші болып тіркел.');
 
-      setCurrentUser({ ...data.user, password, role: 'driver', carModel: found.car_model, carNumber: found.car_number, license: found.license });
+      setCurrentUser({ ...user, password, role: 'driver', carModel: driver.car_model, carNumber: driver.car_number, license: driver.license });
       setPage('taxi');
-    } catch {
-      alert('Бэкендке қосыла алмады!');
+    } catch (e: any) {
+      alert('Қате: ' + e.message);
     }
   };
 
