@@ -12,7 +12,6 @@ const icon = new L.Icon({
   iconAnchor: [12, 41],
 });
 
-// Әзірге мысал заказдар - кейін Supabase-тен келеді
 const ORDERS = [
   { id: 10, price: 1603, km: 1.61, tariff: 'comfort-plus', from: 'Бостандық ауданы, Алматы', to: 'Василий Клочков көшесі, 168', fromPos: [43.235, 76.9] as [number, number], toPos: [43.245, 76.92] as [number, number] },
   { id: 9, price: 2364, km: 1.61, tariff: 'business', from: 'Бостандық ауданы, Алматы', to: 'Василий Клочков көшесі, 168', fromPos: [43.235, 76.9] as [number, number], toPos: [43.242, 76.915] as [number, number] },
@@ -20,13 +19,17 @@ const ORDERS = [
 
 function MapFly({ pos }: { pos: [number, number] }) {
   const map = useMap();
-  useEffect(() => { map.flyTo(pos, 15); setTimeout(() => map.invalidateSize(), 200); }, [pos, map]);
+  useEffect(() => {
+    map.flyTo(pos, 15);
+    setTimeout(() => map.invalidateSize(), 200);
+  }, [pos, map]);
   return null;
 }
 
-export default function DriverPage({ currentUser, onLogout }: Props) {
+export default function DriverDashboard({ currentUser, onLogout }: Props) {
   const [online, setOnline] = useState(false);
   const [selected, setSelected] = useState(ORDERS[0]);
+  const [route, setRoute] = useState<[number, number][]>([]);
   const [isMobile, setIsMobile] = useState(window.innerWidth <= 768);
 
   useEffect(() => {
@@ -35,9 +38,27 @@ export default function DriverPage({ currentUser, onLogout }: Props) {
     return () => window.removeEventListener('resize', fn);
   }, []);
 
+  // Жолаушыдағыдай - OSRM арқылы көше бойымен маршрут
+  useEffect(() => {
+    const fetchRoute = async () => {
+      try {
+        const url = `https://router.project-osrm.org/route/v1/driving/${selected.fromPos[1]},${selected.fromPos[0]};${selected.toPos[1]},${selected.toPos[0]}?overview=full&geometries=geojson`;
+        const res = await fetch(url);
+        const data = await res.json();
+        if (data.routes?.[0]) {
+          setRoute(data.routes[0].geometry.coordinates.map((c: [number, number]) => [c[1], c[0]] as [number, number]));
+        } else {
+          setRoute([selected.fromPos, selected.toPos]);
+        }
+      } catch {
+        setRoute([selected.fromPos, selected.toPos]);
+      }
+    };
+    fetchRoute();
+  }, [selected]);
+
   const list = (
     <>
-      {/* Үсті - тек қажеті */}
       <div style={{ background: '#1565D8', margin: -16, marginBottom: 14, padding: '18px 16px', color: '#fff', borderRadius: isMobile ? '0 0 20px 20px' : 0 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <div>
@@ -83,7 +104,9 @@ export default function DriverPage({ currentUser, onLogout }: Props) {
       <MapFly pos={selected.fromPos} />
       <Marker position={selected.fromPos} icon={icon}><Popup>📍 {selected.from}</Popup></Marker>
       <Marker position={selected.toPos} icon={icon}><Popup>🏁 {selected.to}</Popup></Marker>
-      <Polyline positions={[selected.fromPos, selected.toPos]} pathOptions={{ color: '#1565D8', weight: 6 }} />
+      {route.length > 0 && (
+        <Polyline positions={route} pathOptions={{ color: '#1565D8', weight: 6, opacity: 0.95 }} />
+      )}
     </MapContainer>
   );
 
