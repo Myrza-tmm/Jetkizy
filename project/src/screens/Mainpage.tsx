@@ -53,6 +53,14 @@ function MapResizer() {
 
 type Mode = 'taxi' | 'bus' | 'delivery' | 'cargo' | 'scooter';
 
+// ✅ АВТОБУС ТІЗІМІ - БАСТЫНДА БОЛҒАН
+const BUS_LIST = [
+  { no: '№ 12', from: 'Орбита', to: 'Вокзал', time: '5 мин', seats: '12 орын' },
+  { no: '№ 12', from: 'Орбита', to: 'Вокзал', time: '12 мин', seats: '8 орын' },
+  { no: '№ 65', from: 'Атакент', to: 'Медеу', time: '7 мин', seats: '5 орын' },
+  { no: '№ 120', from: 'Саяхат', to: 'Алматы Арена', time: '9 мин', seats: '10 орын' },
+];
+
 export default function Mainpage({ currentUser, onLogout }: Props) {
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
@@ -131,7 +139,7 @@ export default function Mainpage({ currentUser, onLogout }: Props) {
     { id: 'scooter', label: '🛴 Самокат', color: '#00B8D4' },
   ];
 
-  // ТЕЛЕФОН
+  // ТЕЛЕФОН - ТИІСПЕДІМ
   if (isMobile) {
     return (
       <div style={{ display: 'flex', flexDirection: 'column', height: '100dvh', width: '100%', overflow: 'hidden', background: '#fff' }}>
@@ -239,7 +247,7 @@ export default function Mainpage({ currentUser, onLogout }: Props) {
     );
   }
 
-  // НОУТБУК / КОМПЬЮТЕР - түзетілді
+  // НОУТБУК / КОМПЬЮТЕР
   return (
     <div style={{ display: 'flex', flexDirection: 'row', width: '100vw', height: '100vh', overflow: 'hidden', background: '#fff' }}>
       <div style={{ flex: '0 0 420px', width: 420, height: '100vh', overflowY: 'auto', padding: 16, background: '#fff', flexShrink: 0, borderRight: '1px solid #EDEDED' }}>
@@ -292,7 +300,34 @@ export default function Mainpage({ currentUser, onLogout }: Props) {
             <button onClick={handleOrder} style={{ marginTop: 11, width: '100%', padding: '14px 0', borderRadius: 13, border: 'none', background: '#1565D8', color: '#fff', fontWeight: 800, fontSize: 15 }}>{to ? `Тапсырыс беру — ${finalPrice}₸` : 'Баратын жерді енгізіңіз'}</button>
           </>
         )}
-        {mode === 'bus' && <button onClick={() => alert(`🚌 ${selectedBus} — орын сақталды!`)} style={{ marginTop: 11, width: '100%', padding: '14px 0', borderRadius: 13, border: 'none', background: '#FF9500', color: '#fff', fontWeight: 800 }}>{selectedBus} — орын алу • 200₸</button>}
+
+        {/* ✅ НОУТТАҒЫ АВТОБУС - ЕНДІ ТЕЛЕФОНДАҒЫДАЙ + ТІЗІМ */}
+        {mode === 'bus' && (
+          <>
+            <div style={{ background: '#FFF7ED', border: '1px solid #FFE5C2', borderRadius: 14, padding: 13, marginTop: 12 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between' }}><b>🧭 {selectedBus} навигаторы</b><span style={{ fontSize: 11, background: '#fff', padding: '4px 8px', borderRadius: 20, fontWeight: 700, color: '#FF9500' }}>200₸ • 24 мин</span></div>
+              <div style={{ display: 'flex', gap: 6, marginTop: 11 }}>
+                {['№ 12', '№ 65', '№ 120'].map((n) => (
+                  <button key={n} onClick={() => setSelectedBus(n)} style={{ padding: '8px 14px', borderRadius: 20, border: 'none', fontWeight: 700, background: selectedBus === n ? '#FF9500' : '#fff', color: selectedBus === n ? '#fff' : '#333' }}>{n}</button>
+                ))}
+              </div>
+            </div>
+
+            <div style={{ fontWeight: 700, margin: '14px 0 8px' }}>🚌 Жақын автобустар</div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              {BUS_LIST.filter(b => b.no === selectedBus || selectedBus === '№ 12' ? true : b.no === selectedBus).map((b, i) => (
+                <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 11, padding: '10px 11px', borderRadius: 13, border: '1px solid #EDEDED', background: '#fff' }}>
+                  <span style={{ width: 38, height: 38, borderRadius: 11, background: '#FFF7ED', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 19, flexShrink: 0 }}>🚌</span>
+                  <span style={{ flex: 1 }}><span style={{ display: 'block', fontWeight: 700, fontSize: 14 }}>{b.no} • {b.from} → {b.to}</span><span style={{ display: 'block', fontSize: 12, color: '#888' }}>{b.seats} • 200₸</span></span>
+                  <span style={{ fontWeight: 800, color: '#FF9500', fontSize: 13, flexShrink: 0 }}>{b.time}</span>
+                </div>
+              ))}
+            </div>
+
+            <button onClick={() => alert(`🚌 ${selectedBus} — орын сақталды!`)} style={{ marginTop: 11, width: '100%', padding: '14px 0', borderRadius: 13, border: 'none', background: '#FF9500', color: '#fff', fontWeight: 800 }}>{selectedBus} — орын алу • 200₸</button>
+          </>
+        )}
+
         {mode === 'delivery' && <DeliveryPanel distance={routeDistance} timeMin={routeTime} hasDestination={!!toPos} onOrder={(price) => alert(`📦 Жеткізу қабылданды!\n${from} → ${to}\nБаға: ${price}₸ • ~${routeTime} мин`)} />}
         {mode === 'cargo' && <CargoPanel distance={routeDistance} timeMin={routeTime} hasDestination={!!toPos} onOrder={(price, name, loaders) => alert(`🚚 Жүк қабылданды!\n${name} • ${price}₸\nЖүк тиеуші: ${loaders ? 'Иә' : 'Жоқ'}`)} />}
         {mode === 'scooter' && <ScooterPanel />}
