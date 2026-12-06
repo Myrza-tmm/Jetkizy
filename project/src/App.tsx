@@ -16,6 +16,8 @@ type User = {
   role?: string;
   carModel?: string;
   carNumber?: string;
+  car_number?: string;
+  car_model?: string;
   license?: string;
 };
 
@@ -26,7 +28,6 @@ export default function App() {
   const handleRegister = async (name: string, phone: string, password: string) => {
     if (!name || !phone || !password) return alert('Барлығын толтыр!');
     try {
-      // Алдымен мұндай нөмір бар ма деп тексереміз
       const { data: existing } = await supabase.from('users').select('id').eq('phone', phone).maybeSingle();
       if (existing) return alert('Бұл нөмірмен аккаунт бар, кіріңіз!');
 
@@ -48,7 +49,7 @@ export default function App() {
       const { error: driverError } = await supabase.from('drivers').insert([{ phone, car_model: carModel, car_number: carNumber, license }]);
       if (driverError) throw driverError;
 
-      setCurrentUser({ ...userData, password, role: 'driver', carModel, carNumber, license });
+      setCurrentUser({ ...userData, password, role: 'driver', carModel, carNumber, car_number: carNumber, car_model: carModel, license });
       setPage('taxi');
     } catch (e: any) {
       alert('Қате: ' + e.message);
@@ -62,10 +63,9 @@ export default function App() {
       if (!user) return alert('Бұл нөмірмен аккаунт табылмады!');
       if (user.password !== password) return alert('Нөмір немесе құпия сөз қате!');
 
-      // Жүргізуші ме деп тексереміз
       const { data: driver } = await supabase.from('drivers').select('*').eq('phone', phone).maybeSingle();
       if (driver) {
-        setCurrentUser({ ...user, password, role: 'driver', carModel: driver.car_model, carNumber: driver.car_number, license: driver.license });
+        setCurrentUser({ ...user, password, role: 'driver', carModel: driver.car_model, carNumber: driver.car_number, car_number: driver.car_number, car_model: driver.car_model, license: driver.license });
       } else {
         setCurrentUser({ ...user, password, role: 'passenger' });
       }
@@ -75,7 +75,6 @@ export default function App() {
     }
   };
 
-  // ЖҮРГІЗУШІГЕ АРНАЛҒАН БӨЛЕК КІРУ
   const handleDriverLogin = async (phone: string, password: string) => {
     if (!phone || !password) return alert('Барлығын толтыр!');
     try {
@@ -87,7 +86,7 @@ export default function App() {
       const { data: driver } = await supabase.from('drivers').select('*').eq('phone', phone).maybeSingle();
       if (!driver) return alert('Бұл нөмір жүргізуші ретінде тіркелмеген! Алдымен жүргізуші болып тіркел.');
 
-      setCurrentUser({ ...user, password, role: 'driver', carModel: driver.car_model, carNumber: driver.car_number, license: driver.license });
+      setCurrentUser({ ...user, password, role: 'driver', carModel: driver.car_model, carNumber: driver.car_number, car_number: driver.car_number, car_model: driver.car_model, license: driver.license });
       setPage('taxi');
     } catch (e: any) {
       alert('Қате: ' + e.message);
@@ -100,7 +99,7 @@ export default function App() {
   };
 
   return (
-    <div className="page">
+    <div className="app-root">
       {page === 'login' && <Login onLogin={handleLogin} goRegister={() => setPage('register')} goDriverRegister={() => setPage('driver-register')} goDriverLogin={() => setPage('driver-login')} />}
       {page === 'register' && <Registration onRegister={handleRegister} goLogin={() => setPage('login')} />}
       {page === 'driver-register' && <DriverRegistration onDriverRegister={handleDriverRegister} goLogin={() => setPage('login')} />}
