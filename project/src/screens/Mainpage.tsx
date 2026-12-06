@@ -39,7 +39,6 @@ function ClickPicker({ onPick }: { onPick: (lat: number, lng: number) => void })
   return null;
 }
 
-// Карта телефонда сұр болып қалмау үшін
 function MapResizer() {
   const map = useMap();
   useEffect(() => {
@@ -70,6 +69,7 @@ export default function Mainpage({ currentUser, onLogout }: Props) {
   const [routeDistance, setRouteDistance] = useState(0);
   const [routeTime, setRouteTime] = useState(0);
   const [loadingRoute, setLoadingRoute] = useState(false);
+  const [sheetOpen, setSheetOpen] = useState(true);
 
   const selected = TARIFFS.find((t) => t.id === tariff)!;
   const finalPrice = toPos ? Math.round(selected.base + routeDistance * selected.perKm) : selected.base;
@@ -110,29 +110,10 @@ export default function Mainpage({ currentUser, onLogout }: Props) {
     const savedUser = JSON.parse(localStorage.getItem('user') || localStorage.getItem('currentUser') || 'null');
     const userId = (currentUser as any)?.id || savedUser?.id || null;
     let priceToSave = finalPrice;
-    const { data: calcData } = await supabase.rpc('calc_price', {
-      p_tariff: tariff,
-      p_km: Number(routeDistance.toFixed(2))
-    });
+    const { data: calcData } = await supabase.rpc('calc_price', { p_tariff: tariff, p_km: Number(routeDistance.toFixed(2)) });
     if (calcData) priceToSave = calcData;
-    const { data, error } = await supabase
-      .from('orders')
-      .insert([{
-        user_id: userId,
-        from_address: from,
-        to_address: to,
-        tariff: tariff,
-        distance_km: Number(routeDistance.toFixed(2)),
-        price: priceToSave,
-        status: 'waiting',
-        comment: comment
-      }])
-      .select()
-      .single();
-    if (error) {
-      console.error(error);
-      return alert('Қате: ' + error.message);
-    }
+    const { data, error } = await supabase.from('orders').insert([{ user_id: userId, from_address: from, to_address: to, tariff: tariff, distance_km: Number(routeDistance.toFixed(2)), price: priceToSave, status: 'waiting', comment: comment }]).select().single();
+    if (error) return alert('Қате: ' + error.message);
     alert(`Тапсырыс қабылданды!\n${from} → ${to}\n${routeDistance.toFixed(1)} км • ${selected.name} - ${priceToSave}₸\nЗаказ №${data.id}`);
   };
 
@@ -151,15 +132,49 @@ export default function Mainpage({ currentUser, onLogout }: Props) {
         .yandex-left { flex: 0 0 420px; padding: 16px; background: #fff; }
         .yandex-map { flex: 1; position: relative; min-height: 100vh; }
         .yandex-map .leaflet-container { width: 100%; height: 100%; }
+        .sheet-handle { display: none; }
+        .mobile-topbar { display: none; }
+        .tariff-row { display: flex; flex-direction: column; gap: 8px; }
+
+        /* ===== ЯНДЕКСШЕ - ТЕЛЕФОН ===== */
         @media (max-width: 768px) {
-          .yandex-layout { flex-direction: column; min-height: auto; }
-          .yandex-left { flex: none; width: 100%; box-sizing: border-box; order: 2; }
-          .yandex-map { flex: none; order: 1; width: 100% !important; height: 380px !important; min-height: 380px !important; }
-          .yandex-map .leaflet-container { height: 380px !important; }
+          .yandex-layout { display: block; position: relative; height: 100dvh; min-height: 100dvh; overflow: hidden; }
+
+          /* Карта - толық экран */
+          .yandex-map { position: absolute !important; inset: 0 !important; width: 100% !important; height: 100dvh !important; min-height: 100dvh !important; z-index: 1; }
+          .yandex-map .leaflet-container { height: 100dvh !important; }
+
+          /* Жоғарғы жолақ - Яндексше, картаның үстінде */
+          .mobile-topbar { display: flex; position: absolute; top: 0; left: 0; right: 0; z-index: 1001; padding: 12px; gap: 8px; align-items: center; }
+          .mobile-topbar .search-box { flex: 1; background: #fff; border-radius: 14px; padding: 11px 13px; box-shadow: 0 2px 12px rgba(0,0,0,0.18); font-size: 14px; font-weight: 600; display: flex; gap: 8px; align-items: center; }
+          .mobile-topbar .avatar { width: 42px; height: 42px; border-radius: 50%; background: #fff; box-shadow: 0 2px 12px rgba(0,0,0,0.18); display: flex; align-items: center; justify-content: center; font-size: 18px; flex-shrink: 0; }
+
+          /* Төменгі парақша - Яндексше */
+          .yandex-left { position: absolute !important; left: 0; right: 0; bottom: 0; z-index: 1002; flex: none; width: 100%; box-sizing: border-box; max-height: 62vh; overflow-y: auto; border-radius: 22px 22px 0 0; box-shadow: 0 -4px 24px rgba(0,0,0,0.18); padding: 8px 16px 16px; background: #fff; }
+          .yandex-left.collapsed { max-height: 210px; overflow: hidden; }
+          .sheet-handle { display: block; width: 44px; height: 5px; background: #D9D9D9; border-radius: 10px; margin: 2px auto 10px; cursor: pointer; }
+
+          /* Тарифтер - Яндексше көлденең */
+          .tariff-row { flex-direction: row !important; overflow-x: auto; padding-bottom: 4px; }
+          .tariff-row button { flex-shrink: 0; min-width: 105px; }
+          .tariff-row button span:last-child { display: none; }
         }
       `}</style>
+
       <div className="yandex-layout">
-        <div className="yandex-left">
+        {/* ТЕЛЕФОНДАҒЫ ЖОҒАРҒЫ ЖОЛАҚ */}
+        <div className="mobile-topbar">
+          <div className="avatar" onClick={onLogout}>👤</div>
+          <div className="search-box" onClick={() => setSheetOpen(true)}>
+            <span>📍</span>
+            <span style={{ color: to ? '#111' : '#999', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{to || 'Қайда барамыз?'}</span>
+          </div>
+          <div className="avatar" onClick={() => setSheetOpen(!sheetOpen)}>☰</div>
+        </div>
+
+        {/* ТӨМЕНГІ ПАРАҚША */}
+        <div className={`yandex-left ${!sheetOpen ? 'collapsed' : ''}`}>
+          <div className="sheet-handle" onClick={() => setSheetOpen(!sheetOpen)} />
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
               <div style={{ width: 36, height: 36, borderRadius: 11, background: '#1565D8', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 18 }}>🚖</div>
@@ -203,7 +218,7 @@ export default function Mainpage({ currentUser, onLogout }: Props) {
                 </div>
               )}
               <div style={{ fontWeight: 700, margin: '14px 0 8px' }}>Тарифті таңда</div>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <div className="tariff-row">
                 {TARIFFS.map((t) => {
                   const p = toPos ? Math.round(t.base + routeDistance * t.perKm) : t.base;
                   const active = tariff === t.id;
@@ -251,7 +266,7 @@ export default function Mainpage({ currentUser, onLogout }: Props) {
               <button key={key} onClick={() => setMapStyle(key)} style={{ padding: '6px 10px', borderRadius: 8, border: 'none', cursor: 'pointer', fontSize: 12, fontWeight: 700, background: mapStyle === key ? '#111' : '#F0F0F0', color: mapStyle === key ? '#fff' : '#000' }}>{MAP_STYLES[key].name}</button>
             ))}
           </div>
-          <MapContainer center={[43.235, 76.9] as [number, number]} zoom={13} style={{ width: '100%', height: '100%' }}>
+          <MapContainer center={[43.235, 76.9] as [number, number]} zoom={13} style={{ width: '100%', height: '100%' }} zoomControl={false}>
             <TileLayer url={MAP_STYLES[mapStyle].url} attribution="&copy; 2GIS &copy; OpenStreetMap" />
             <MapResizer />
             <ClickPicker onPick={handlePick} />
