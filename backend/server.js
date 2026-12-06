@@ -62,33 +62,54 @@ app.post('/api/login', async (req, res) => {
   }
 });
 
+app.post('/api/driver-register', async (req, res) => {
+  const { name, phone, password, carModel, carNumber, license } = req.body;
+  if (!name || !phone || !password || !carModel || !carNumber || !license) {
+    return res.status(400).json({ message: 'Барлығын толтыр!' });
+  }
+  try {
+    const userRes = await pool.query(
+      'INSERT INTO users (name, phone, password) VALUES ($1, $2, $3) RETURNING id, name, phone',
+      [name, phone, password]
+    );
+    const user = userRes.rows[0];
+    try {
+      await pool.query(
+        'INSERT INTO drivers (name, phone, car_number, car_model, license, user_id, is_online) VALUES ($1, $2, $3, $4, $5, $6, true)',
+        [name, phone, carNumber, carModel, license, user.id]
+      );
+    } catch (driverErr) {
+      console.log('Driver таблицасына қосылмады:', driverErr.message);
+    }
+    res.json({ message: 'Жүргізуші тіркелді!', user });
+  } catch (e) {
+    if (e.code === '23505') return res.status(400).json({ message: 'Бұл нөмір тіркелген!' });
+    console.error(e);
+    res.status(500).json({ message: 'Сервер қатесі' });
+  }
+});
+
 app.post('/api/order', async (req, res) => {
   const { userId, from, to, from_address, to_address, tariff, distance, distance_km, price } = req.body;
   const fromAddr = from_address || from;
   const toAddr = to_address || to;
   const km = parseFloat(distance_km ?? distance ?? 0);
   const cleanTariff = normalizeTariff(tariff);
-
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-
     const priceRes = await client.query('SELECT calc_price($1, $2) AS p', [cleanTariff, km]);
     const finalPrice = price ? Math.round(Number(price)) : priceRes.rows[0].p;
-
     const driverRes = await client.query('SELECT id FROM drivers WHERE is_online = true ORDER BY id LIMIT 1');
     const driverId = driverRes.rows[0]?.id || null;
-
     const orderRes = await client.query(
       `INSERT INTO orders (user_id, driver_id, from_address, to_address, tariff, distance_km, price, status)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *`,
       [userId || 1, driverId, fromAddr, toAddr, cleanTariff, km, finalPrice, driverId ? 'accepted' : 'waiting']
     );
-
     if (driverId) {
       await client.query('UPDATE drivers SET is_online = false WHERE id = $1', [driverId]);
     }
-
     await client.query('COMMIT');
     res.json(orderRes.rows[0]);
   } catch (e) {
