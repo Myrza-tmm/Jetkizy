@@ -131,6 +131,7 @@ export default function Mainpage({ currentUser, onLogout }: Props) {
     { id: 'scooter', label: '🛴 Самокат', color: '#00B8D4' },
   ];
 
+  // ТЕЛЕФОН
   if (isMobile) {
     return (
       <div style={{ display: 'flex', flexDirection: 'column', height: '100dvh', width: '100%', overflow: 'hidden', background: '#fff' }}>
@@ -155,7 +156,6 @@ export default function Mainpage({ currentUser, onLogout }: Props) {
             ))}
           </MapContainer>
         </div>
-
         <div style={{ flex: 1, overflowY: 'auto', padding: '16px 16px 24px', background: '#fff', borderTopLeftRadius: 20, borderTopRightRadius: 20, marginTop: -14, position: 'relative', zIndex: 10, boxShadow: '0 -4px 20px rgba(0,0,0,0.1)' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
@@ -167,13 +167,11 @@ export default function Mainpage({ currentUser, onLogout }: Props) {
             </div>
             <button onClick={onLogout} style={{ border: '1px solid #EDEDED', background: '#fff', padding: '7px 12px', borderRadius: 10, fontSize: 12, fontWeight: 600 }}>Шығу</button>
           </div>
-
           <div style={{ display: 'flex', gap: 6, overflowX: 'auto', padding: '2px 2px 8px', marginBottom: 10, minHeight: 42 }}>
             {MODES.map(m => (
               <button key={m.id} onClick={() => setMode(m.id)} style={{ flexShrink: 0, height: 38, padding: '0 14px', borderRadius: 20, border: mode === m.id ? `2px solid ${m.color}` : '1px solid #EDEDED', fontWeight: 700, fontSize: 13, background: mode === m.id ? `${m.color}14` : '#fff', color: mode === m.id ? m.color : '#555' }}>{m.label}</button>
             ))}
           </div>
-
           {mode !== 'scooter' && (
             <>
               <div style={{ background: '#F7F8FA', borderRadius: 15, padding: 5, border: '1px solid #EDEDEF' }}>
@@ -190,7 +188,6 @@ export default function Mainpage({ currentUser, onLogout }: Props) {
               <div style={{ fontSize: 11, color: '#A0A0A0', marginTop: 6 }}>💡 Картаны басып нүктені таңдай аласың</div>
             </>
           )}
-
           {mode === 'taxi' && (
             <>
               {toPos && (
@@ -218,7 +215,6 @@ export default function Mainpage({ currentUser, onLogout }: Props) {
               <button onClick={handleOrder} style={{ marginTop: 11, width: '100%', padding: '14px 0', borderRadius: 13, border: 'none', background: '#1565D8', color: '#fff', fontWeight: 800, fontSize: 15 }}>{to ? `Тапсырыс беру — ${finalPrice}₸` : 'Баратын жерді енгізіңіз'}</button>
             </>
           )}
-
           {mode === 'bus' && (
             <>
               <div style={{ background: '#FFF7ED', border: '1px solid #FFE5C2', borderRadius: 14, padding: 13, marginTop: 12 }}>
@@ -232,11 +228,9 @@ export default function Mainpage({ currentUser, onLogout }: Props) {
               <button onClick={() => alert(`🚌 ${selectedBus} — орын сақталды!`)} style={{ marginTop: 11, width: '100%', padding: '14px 0', borderRadius: 13, border: 'none', background: '#FF9500', color: '#fff', fontWeight: 800 }}>{selectedBus} — орын алу • 200₸</button>
             </>
           )}
-
           {mode === 'delivery' && <DeliveryPanel distance={routeDistance} timeMin={routeTime} hasDestination={!!toPos} onOrder={(price) => alert(`📦 Жеткізу қабылданды!\n${from} → ${to}\nБаға: ${price}₸ • ~${routeTime} мин`)} />}
           {mode === 'cargo' && <CargoPanel distance={routeDistance} timeMin={routeTime} hasDestination={!!toPos} onOrder={(price, name, loaders) => alert(`🚚 Жүк қабылданды!\n${name} • ${price}₸\nЖүк тиеуші: ${loaders ? 'Иә' : 'Жоқ'}`)} />}
           {mode === 'scooter' && <ScooterPanel />}
-
           <div style={{ marginTop: 14, background: '#F7F8FA', borderRadius: 13, padding: '10px 13px', display: 'flex', justifyContent: 'space-between' }}>
             <div><div style={{ fontWeight: 700, fontSize: 13 }}>📞 +7 (775) 911-11-11</div><div style={{ fontSize: 11, color: '#888' }}>Телефон арқылы шақыру</div></div><span>→</span>
           </div>
@@ -245,9 +239,10 @@ export default function Mainpage({ currentUser, onLogout }: Props) {
     );
   }
 
+  // НОУТБУК / КОМПЬЮТЕР - түзетілді
   return (
-    <div style={{ display: 'flex', minHeight: '100vh' }}>
-      <div style={{ flex: '0 0 420px', padding: 16, background: '#fff' }}>
+    <div style={{ display: 'flex', flexDirection: 'row', width: '100vw', height: '100vh', overflow: 'hidden', background: '#fff' }}>
+      <div style={{ flex: '0 0 420px', width: 420, height: '100vh', overflowY: 'auto', padding: 16, background: '#fff', flexShrink: 0, borderRight: '1px solid #EDEDED' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
             <div style={{ width: 36, height: 36, borderRadius: 11, background: '#1565D8', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 18 }}>🚖</div>
@@ -264,19 +259,17 @@ export default function Mainpage({ currentUser, onLogout }: Props) {
           ))}
         </div>
         {mode !== 'scooter' && (
-          <>
-            <div style={{ background: '#F7F8FA', borderRadius: 15, padding: 5, border: '1px solid #EDEDEF' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 11px' }}>
-                <span style={{ width: 9, height: 9, borderRadius: '50%', background: '#FF3B30' }} />
-                <input value={from} onChange={(e) => setFrom(e.target.value)} onFocus={() => setPickMode('from')} placeholder="Қайдан?" style={{ border: 'none', outline: 'none', background: 'transparent', flex: 1, fontSize: 14 }} />
-              </div>
-              <div style={{ height: 1, background: '#EDEDEF', margin: '0 11px' }} />
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 11px' }}>
-                <span style={{ width: 9, height: 9, borderRadius: '50%', background: '#1565D8' }} />
-                <input value={to} onChange={(e) => setTo(e.target.value)} onFocus={() => setPickMode('to')} placeholder="Қайда?" style={{ border: 'none', outline: 'none', background: 'transparent', flex: 1, fontSize: 14 }} />
-              </div>
+          <div style={{ background: '#F7F8FA', borderRadius: 15, padding: 5, border: '1px solid #EDEDEF' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 11px' }}>
+              <span style={{ width: 9, height: 9, borderRadius: '50%', background: '#FF3B30' }} />
+              <input value={from} onChange={(e) => setFrom(e.target.value)} onFocus={() => setPickMode('from')} placeholder="Қайдан?" style={{ border: 'none', outline: 'none', background: 'transparent', flex: 1, fontSize: 14 }} />
             </div>
-          </>
+            <div style={{ height: 1, background: '#EDEDEF', margin: '0 11px' }} />
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 11px' }}>
+              <span style={{ width: 9, height: 9, borderRadius: '50%', background: '#1565D8' }} />
+              <input value={to} onChange={(e) => setTo(e.target.value)} onFocus={() => setPickMode('to')} placeholder="Қайда?" style={{ border: 'none', outline: 'none', background: 'transparent', flex: 1, fontSize: 14 }} />
+            </div>
+          </div>
         )}
         {mode === 'taxi' && (
           <>
@@ -304,7 +297,7 @@ export default function Mainpage({ currentUser, onLogout }: Props) {
         {mode === 'cargo' && <CargoPanel distance={routeDistance} timeMin={routeTime} hasDestination={!!toPos} onOrder={(price, name, loaders) => alert(`🚚 Жүк қабылданды!\n${name} • ${price}₸\nЖүк тиеуші: ${loaders ? 'Иә' : 'Жоқ'}`)} />}
         {mode === 'scooter' && <ScooterPanel />}
       </div>
-      <div style={{ flex: 1, position: 'relative', minHeight: '100vh' }}>
+      <div style={{ flex: 1, position: 'relative', height: '100vh', minWidth: 0 }}>
         <div style={{ position: 'absolute', top: 12, right: 12, zIndex: 1000, display: 'flex', gap: 6, background: '#fff', padding: 5, borderRadius: 12, boxShadow: '0 2px 12px rgba(0,0,0,0.15)' }}>
           {(Object.keys(MAP_STYLES) as Array<keyof typeof MAP_STYLES>).map((key) => (
             <button key={key} onClick={() => setMapStyle(key)} style={{ padding: '6px 10px', borderRadius: 8, border: 'none', fontSize: 12, fontWeight: 700, background: mapStyle === key ? '#111' : '#F0F0F0', color: mapStyle === key ? '#fff' : '#000' }}>{MAP_STYLES[key].name}</button>
