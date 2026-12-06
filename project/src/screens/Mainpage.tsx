@@ -128,6 +128,8 @@ export default function Mainpage({ currentUser, onLogout }: Props) {
   return (
     <>
       <style>{`
+        * { box-sizing: border-box; }
+        body { margin: 0 !important; padding: 0 !important; }
         .yandex-layout { display: flex; min-height: 100vh; }
         .yandex-left { flex: 0 0 420px; padding: 16px; background: #fff; }
         .yandex-map { flex: 1; position: relative; min-height: 100vh; }
@@ -136,43 +138,38 @@ export default function Mainpage({ currentUser, onLogout }: Props) {
         .mobile-topbar { display: none; }
         .tariff-row { display: flex; flex-direction: column; gap: 8px; }
 
-        /* ===== ЯНДЕКСШЕ - ТЕЛЕФОН ===== */
         @media (max-width: 768px) {
-          .yandex-layout { display: block; position: relative; height: 100dvh; min-height: 100dvh; overflow: hidden; }
-
-          /* Карта - толық экран */
+          .yandex-layout { display: block; position: relative; height: 100dvh; min-height: 100dvh; overflow: hidden; width: 100vw; margin: 0; }
           .yandex-map { position: absolute !important; inset: 0 !important; width: 100% !important; height: 100dvh !important; min-height: 100dvh !important; z-index: 1; }
           .yandex-map .leaflet-container { height: 100dvh !important; }
 
-          /* Жоғарғы жолақ - Яндексше, картаның үстінде */
-          .mobile-topbar { display: flex; position: absolute; top: 0; left: 0; right: 0; z-index: 1001; padding: 12px; gap: 8px; align-items: center; }
-          .mobile-topbar .search-box { flex: 1; background: #fff; border-radius: 14px; padding: 11px 13px; box-shadow: 0 2px 12px rgba(0,0,0,0.18); font-size: 14px; font-weight: 600; display: flex; gap: 8px; align-items: center; }
-          .mobile-topbar .avatar { width: 42px; height: 42px; border-radius: 50%; background: #fff; box-shadow: 0 2px 12px rgba(0,0,0,0.18); display: flex; align-items: center; justify-content: center; font-size: 18px; flex-shrink: 0; }
+          /* Карта стилін телефонда жасырамыз */
+          .map-style-btns { display: none !important; }
 
-          /* Төменгі парақша - Яндексше */
-          .yandex-left { position: absolute !important; left: 0; right: 0; bottom: 0; z-index: 1002; flex: none; width: 100%; box-sizing: border-box; max-height: 62vh; overflow-y: auto; border-radius: 22px 22px 0 0; box-shadow: 0 -4px 24px rgba(0,0,0,0.18); padding: 8px 16px 16px; background: #fff; }
-          .yandex-left.collapsed { max-height: 210px; overflow: hidden; }
+          /* ЖОҒАРЫДА БІР ҒАНА АҚ ЖОЛАҚ */
+          .mobile-topbar { display: block; position: absolute; top: 12px; left: 12px; right: 12px; z-index: 1001; }
+          .top-pill { display: flex; align-items: center; gap: 12px; background: #fff; border-radius: 999px; padding: 13px 16px; box-shadow: 0 4px 16px rgba(0,0,0,0.2); font-size: 15px; font-weight: 600; }
+
+          /* ТӨМЕНГІ ПАРАҚША - шетіне дейін */
+          .yandex-left { position: absolute !important; left: 0; right: 0; bottom: 0; z-index: 1002; width: 100% !important; max-width: 100% !important; margin: 0 !important; max-height: 62vh; overflow-y: auto; border-radius: 22px 22px 0 0; box-shadow: 0 -4px 24px rgba(0,0,0,0.18); padding: 8px 16px 20px; background: #fff; }
+          .yandex-left.collapsed { max-height: 200px; overflow: hidden; }
           .sheet-handle { display: block; width: 44px; height: 5px; background: #D9D9D9; border-radius: 10px; margin: 2px auto 10px; cursor: pointer; }
-
-          /* Тарифтер - Яндексше көлденең */
           .tariff-row { flex-direction: row !important; overflow-x: auto; padding-bottom: 4px; }
           .tariff-row button { flex-shrink: 0; min-width: 105px; }
-          .tariff-row button span:last-child { display: none; }
         }
       `}</style>
 
       <div className="yandex-layout">
-        {/* ТЕЛЕФОНДАҒЫ ЖОҒАРҒЫ ЖОЛАҚ */}
         <div className="mobile-topbar">
-          <div className="avatar" onClick={onLogout}>👤</div>
-          <div className="search-box" onClick={() => setSheetOpen(true)}>
-            <span>📍</span>
-            <span style={{ color: to ? '#111' : '#999', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{to || 'Қайда барамыз?'}</span>
+          <div className="top-pill">
+            <span onClick={onLogout}>👤</span>
+            <span style={{ flex: 1, textAlign: 'center', color: to ? '#111' : '#999', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} onClick={() => setSheetOpen(true)}>
+              📍 {to || 'Қайда барамыз?'}
+            </span>
+            <span onClick={() => setSheetOpen(!sheetOpen)}>☰</span>
           </div>
-          <div className="avatar" onClick={() => setSheetOpen(!sheetOpen)}>☰</div>
         </div>
 
-        {/* ТӨМЕНГІ ПАРАҚША */}
         <div className={`yandex-left ${!sheetOpen ? 'collapsed' : ''}`}>
           <div className="sheet-handle" onClick={() => setSheetOpen(!sheetOpen)} />
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
@@ -261,7 +258,7 @@ export default function Mainpage({ currentUser, onLogout }: Props) {
         </div>
 
         <div className="yandex-map">
-          <div style={{ position: 'absolute', top: 12, right: 12, zIndex: 1000, display: 'flex', gap: 6, background: '#fff', padding: 5, borderRadius: 12, boxShadow: '0 2px 12px rgba(0,0,0,0.15)' }}>
+          <div className="map-style-btns" style={{ position: 'absolute', top: 12, right: 12, zIndex: 1000, display: 'flex', gap: 6, background: '#fff', padding: 5, borderRadius: 12, boxShadow: '0 2px 12px rgba(0,0,0,0.15)' }}>
             {(Object.keys(MAP_STYLES) as Array<keyof typeof MAP_STYLES>).map((key) => (
               <button key={key} onClick={() => setMapStyle(key)} style={{ padding: '6px 10px', borderRadius: 8, border: 'none', cursor: 'pointer', fontSize: 12, fontWeight: 700, background: mapStyle === key ? '#111' : '#F0F0F0', color: mapStyle === key ? '#fff' : '#000' }}>{MAP_STYLES[key].name}</button>
             ))}
