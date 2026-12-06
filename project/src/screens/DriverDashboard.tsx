@@ -115,7 +115,7 @@ export default function DriverDashboard({ currentUser, onLogout }: Props) {
         {/* БАЛАНС - енді нақты өзгереді */}
         <div style={{ display: 'flex', gap: 12, marginTop: 14, fontSize: 13 }}>
           <span>💰 Баланс: <b>{balance.toLocaleString('ru-RU')} ₸</b></span>
-          <span>📦 Заказ: <b>{doneCount}</b></span>
+          <span>📦 Тапсырыс: <b>{doneCount}</b></span>
           {lastEarned > 0 && <span style={{ background: '#00A651', padding: '2px 8px', borderRadius: 20, fontWeight: 800 }}>+{lastEarned} ₸</span>}
         </div>
       </div>
@@ -128,20 +128,20 @@ export default function DriverDashboard({ currentUser, onLogout }: Props) {
           </div>
           <div style={{ display: 'flex', gap: 6, marginTop: 12, fontSize: 11, fontWeight: 700 }}>
             <span style={{ flex: 1, textAlign: 'center', background: 'rgba(255,255,255,0.25)', padding: '7px 0', borderRadius: 8 }}>✓ Қабылданды</span>
-            <span style={{ flex: 1, textAlign: 'center', background: status === 'to_pickup' ? '#fff' : 'rgba(255,255,255,0.25)', color: status === 'to_pickup' ? statusColor : '#fff', padding: '7px 0', borderRadius: 8 }}>📍 Барамын</span>
-            <span style={{ flex: 1, textAlign: 'center', background: status === 'to_destination' ? '#fff' : 'rgba(255,255,255,0.25)', color: status === 'to_destination' ? statusColor : '#fff', padding: '7px 0', borderRadius: 8 }}>🛣 Жеткіземін</span>
+            <span style={{ flex: 1, textAlign: 'center', background: status === 'to_pickup' ? '#fff' : 'rgba(255,255,255,0.25)', color: status === 'to_pickup' ? statusColor : '#fff', padding: '7px 0', borderRadius: 8 }}>📍 Жолда </span>
+            <span style={{ flex: 1, textAlign: 'center', background: status === 'to_destination' ? '#fff' : 'rgba(255,255,255,0.25)', color: status === 'to_destination' ? statusColor : '#fff', padding: '7px 0', borderRadius: 8 }}>🛣 Жеткізілуде</span>
             <span style={{ flex: 1, textAlign: 'center', background: status === 'done' ? '#fff' : 'rgba(255,255,255,0.25)', color: status === 'done' ? statusColor : '#fff', padding: '7px 0', borderRadius: 8 }}>✅ Жеттім</span>
           </div>
           {status === 'to_pickup' && (
             <button onClick={handleArrived} style={{ width: '100%', marginTop: 12, padding: '14px 0', borderRadius: 12, border: 'none', background: '#fff', color: '#111', fontWeight: 800, fontSize: 15 }}>📍 Бардым / Жолаушыны алдым</button>
           )}
           {status === 'to_destination' && (
-            <button onClick={handleFinish} style={{ width: '100%', marginTop: 12, padding: '14px 0', borderRadius: 12, border: 'none', background: '#111', color: '#fff', fontWeight: 800, fontSize: 15 }}>🏁 Жеттім - Заказды аяқтау</button>
+            <button onClick={handleFinish} style={{ width: '100%', marginTop: 12, padding: '14px 0', borderRadius: 12, border: 'none', background: '#111', color: '#fff', fontWeight: 800, fontSize: 15 }}>🏁 Жеттім - Тапсырысты аяқтау</button>
           )}
           {status === 'done' && (
             <>
-              <div style={{ textAlign: 'center', marginTop: 10, fontWeight: 800 }}>🎉 Заказ аяқталды! +{lastEarned} ₸ балансыңа қосылды</div>
-              <button onClick={handleNewOrder} style={{ width: '100%', marginTop: 10, padding: '13px 0', borderRadius: 12, border: 'none', background: '#fff', color: '#111', fontWeight: 800 }}>Жаңа заказ күту</button>
+              <div style={{ textAlign: 'center', marginTop: 10, fontWeight: 800 }}>🎉 Тапсырыс аяқталды! +{lastEarned} ₸ балансыңа қосылды</div>
+              <button onClick={handleNewOrder} style={{ width: '100%', marginTop: 10, padding: '13px 0', borderRadius: 12, border: 'none', background: '#fff', color: '#111', fontWeight: 800 }}>Жаңа тапсырыс күту</button>
             </>
           )}
         </div>
@@ -152,8 +152,8 @@ export default function DriverDashboard({ currentUser, onLogout }: Props) {
       {orders.length === 0 ? (
         <div style={{ textAlign: 'center', padding: '30px 10px', color: '#888', background: '#F8FAFC', borderRadius: 16 }}>
           <div style={{ fontSize: 32 }}>🎉</div>
-          <div style={{ fontWeight: 700, color: '#333', marginTop: 8 }}>Барлық заказдар бітті!</div>
-          <div style={{ fontSize: 13, marginTop: 4 }}>Жаңа заказ күтіңіз...</div>
+          <div style={{ fontWeight: 700, color: '#333', marginTop: 8 }}>Барлық тапсырыстар бітті!</div>
+          <div style={{ fontSize: 13, marginTop: 4 }}>Жаңа тапсырыс күтіңіз...</div>
         </div>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -190,7 +190,7 @@ export default function DriverDashboard({ currentUser, onLogout }: Props) {
       )}
     </MapContainer>
   ) : (
-    <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#EEF2FF', fontWeight: 700, color: '#555' }}>🎉 Барлық заказдар бітті</div>
+    <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#EEF2FF', fontWeight: 700, color: '#555' }}>🎉 Барлық тапсырыстар бітті</div>
   );
 
   if (isMobile) {
@@ -208,10 +208,10 @@ export default function DriverDashboard({ currentUser, onLogout }: Props) {
       <div style={{ flex: 1, height: '100vh', position: 'relative' }}>
         <div style={{ position: 'absolute', top: 12, left: 12, zIndex: 1000, background: '#fff', padding: '10px 14px', borderRadius: 12, boxShadow: '0 4px 16px rgba(0,0,0,0.2)', fontWeight: 700, fontSize: 13 }}>
           {status !== 'idle' && activeOrderId
-            ? `${statusText} • Заказ #${activeOrderId} • ⏱ ~${routeTime} мин • ${routeDistance.toFixed(1)} км`
+            ? `${statusText} • Тапсырыс #${activeOrderId} • ⏱ ~${routeTime} мин • ${routeDistance.toFixed(1)} км`
             : selected
-              ? `📍 Заказ #${selected.id} • ${selected.price} ₸ • ${selected.km} км • ⏱ ~${routeTime} мин`
-              : '🎉 Барлық заказдар бітті'}
+              ? `📍 Тапсырыс #${selected.id} • ${selected.price} ₸ • ${selected.km} км • ⏱ ~${routeTime} мин`
+              : '🎉 Барлық тапсырыстар бітті'}
         </div>
         {map}
       </div>
