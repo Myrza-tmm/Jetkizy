@@ -99,7 +99,8 @@ export default function App() {
   };
 
   return (
-    <div className="app-root">
+    // ❗ className="page" алынды - енді бүкіл экранды алады
+    <div style={{ width: '100%', minHeight: '100vh', margin: 0, padding: 0 }}>
       {page === 'login' && <Login onLogin={handleLogin} goRegister={() => setPage('register')} goDriverRegister={() => setPage('driver-register')} goDriverLogin={() => setPage('driver-login')} />}
       {page === 'register' && <Registration onRegister={handleRegister} goLogin={() => setPage('login')} />}
       {page === 'driver-register' && <DriverRegistration onDriverRegister={handleDriverRegister} goLogin={() => setPage('login')} />}
