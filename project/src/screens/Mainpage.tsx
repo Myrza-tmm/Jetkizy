@@ -7,6 +7,7 @@ import AiHelper from './AiHelper';
 import DeliveryPanel from '../components/DeliveryPanel';
 import CargoPanel from '../components/CargoPanel';
 import ScooterPanel, { SCOOTERS } from '../components/ScooterPanel';
+import { supabase } from '../supabaseClient';
 
 type User = { id?: number; name: string; phone: string; password: string } | null;
 type Props = { currentUser: User; onLogout: () => void };
@@ -97,29 +98,35 @@ export default function Mainpage({ currentUser, onLogout }: Props) {
     const savedUser = JSON.parse(localStorage.getItem('user') || localStorage.getItem('currentUser') || 'null');
     const userId = (currentUser as any)?.id || savedUser?.id || null;
 
-    try {
-      const res = await fetch('https://jetkizy.onrender.com/api/order', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          userId: userId,
-          from: from,
-          to: to,
-          tariff: tariff,
-          distance: Number(routeDistance.toFixed(2)),
-          price: finalPrice,
-        }),
-      });
+    let priceToSave = finalPrice;
+    const { data: calcData } = await supabase.rpc('calc_price', {
+      p_tariff: tariff,
+      p_km: Number(routeDistance.toFixed(2))
+    });
+    if (calcData) priceToSave = calcData;
 
-      if (!res.ok) throw new Error('Сервер қатесі');
+    const { data, error } = await supabase
+      .from('orders')
+      .insert([{
+        user_id: userId,
+        from_address: from,
+        to_address: to,
+        tariff: tariff,
+        distance_km: Number(routeDistance.toFixed(2)),
+        price: priceToSave,
+        status: 'waiting',
+        comment: comment
+      }])
+      .select()
+      .single();
 
-      const data = await res.json();
-      alert(`Тапсырыс қабылданды!\n${from} → ${to}\n${routeDistance.toFixed(1)} км • ${selected.name} - ${finalPrice}₸`);
-      console.log('✅ Базаға түсті:', data);
-    } catch (e) {
-      console.error(e);
-      alert('Серверге қосылу мүмкін болмады! Терминалда node server.js қосылған ба, тексер!');
+    if (error) {
+      console.error(error);
+      return alert('Қате: ' + error.message);
     }
+
+    alert(`Тапсырыс қабылданды!\n${from} → ${to}\n${routeDistance.toFixed(1)} км • ${selected.name} - ${priceToSave}₸\nЗаказ №${data.id}`);
+    console.log('✅ Supabase-ке түсті:', data);
   };
 
   const MODES: { id: Mode; label: string; color: string }[] = [
