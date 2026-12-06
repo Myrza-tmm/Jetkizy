@@ -57,10 +57,10 @@ export default function DriverDashboard({ currentUser, onLogout }: Props) {
   const [doneCount, setDoneCount] = useState(0);
   const [lastEarned, setLastEarned] = useState(0);
   const [loading, setLoading] = useState(true);
-  const [isMobile, setIsMobile] = useState(window.innerWidth <= 768);
+  const [isMobile, setIsMobile] = useState(window.innerWidth <= 900);
 
   useEffect(() => {
-    const fn = () => setIsMobile(window.innerWidth <= 768);
+    const fn = () => setIsMobile(window.innerWidth <= 900);
     window.addEventListener('resize', fn);
     return () => window.removeEventListener('resize', fn);
   }, []);
@@ -111,7 +111,6 @@ export default function DriverDashboard({ currentUser, onLogout }: Props) {
     return () => { supabase.removeChannel(ch); };
   }, []);
 
-  // МАРШРУТ - координат жоқ болса сұрау жібермейміз
   useEffect(() => {
     if (!selected || !selected.from_lat || !selected.from_lng || !selected.to_lat || !selected.to_lng) {
       setRoute([]);
@@ -180,7 +179,6 @@ export default function DriverDashboard({ currentUser, onLogout }: Props) {
     setSelected(remaining.length > 0 ? remaining[0] : null);
   };
 
-  // КАРТА ЦЕНТРІ - әрқашан сан, null болмайды
   const fromPos: [number, number] = selected?.from_lat && selected?.from_lng
     ? [selected.from_lat, selected.from_lng]
     : DEFAULT_FROM;
@@ -259,9 +257,9 @@ export default function DriverDashboard({ currentUser, onLogout }: Props) {
   );
 
   const mapBlock = (
-    <div style={{ width: '100%', height: isMobile ? 320 : '100%', minHeight: isMobile ? 320 : 560, borderRadius: 16, overflow: 'hidden', background: '#E5E7EB' }}>
+    <div style={{ width: '100%', height: isMobile ? 300 : 'calc(100vh - 32px)', minHeight: isMobile ? 300 : 560, borderRadius: 16, overflow: 'hidden', background: '#DDD', position: 'relative', zIndex: 1 }}>
       <MapContainer center={fromPos} zoom={14} style={{ width: '100%', height: '100%' }} zoomControl={false}>
-        <TileLayer url="https://tile2.maps.2gis.com/tiles?x={x}&y={y}&z={z}" attribution="© 2GIS" />
+        <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" attribution="© OpenStreetMap" />
         <MapFly pos={fromPos} />
         <Marker position={fromPos} icon={icon}>
           <Popup><b>А - {selected?.from_address || 'Жолаушы'}</b></Popup>
@@ -277,16 +275,17 @@ export default function DriverDashboard({ currentUser, onLogout }: Props) {
   if (isMobile) {
     return (
       <div style={{ padding: 16, paddingTop: 0, background: '#F8F9FA', minHeight: '100vh', fontFamily: 'sans-serif' }}>
-        <div style={{ marginTop: 12 }}>{mapBlock}</div>
+        <div style={{ position: 'sticky', top: 0, zIndex: 10, paddingTop: 12, background: '#F8F9FA' }}>{mapBlock}</div>
         <div style={{ marginTop: 16 }}>{list}</div>
       </div>
     );
   }
 
+  // НОУТ / ДЕСКТОП - сол жақта тізім, оң жақта карта
   return (
-    <div style={{ display: 'flex', height: '100vh', background: '#F8F9FA', fontFamily: 'sans-serif' }}>
-      <div style={{ width: 400, overflowY: 'auto', padding: 16, background: '#fff', borderRight: '1px solid #E5E7EB' }}>{list}</div>
-      <div style={{ flex: 1, padding: 16 }}>{mapBlock}</div>
+    <div style={{ display: 'flex', height: '100vh', background: '#F8F9FA', fontFamily: 'sans-serif', overflow: 'hidden' }}>
+      <div style={{ width: 420, minWidth: 420, overflowY: 'auto', padding: 16, background: '#fff', borderRight: '1px solid #E5E7EB' }}>{list}</div>
+      <div style={{ flex: 1, padding: 16, height: '100vh' }}>{mapBlock}</div>
     </div>
   );
 }
