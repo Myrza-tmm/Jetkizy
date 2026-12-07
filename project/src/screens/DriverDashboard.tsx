@@ -20,6 +20,10 @@ type Order = {
   to_lat: number | null;
   to_lng: number | null;
   status: string;
+  comment?: string | null;
+  service_label?: string | null;
+  passenger_name?: string | null;
+  passenger_phone?: string | null;
   driver_id?: string | null;
   driver_phone?: string | null;
   user_id?: string | null;
@@ -76,6 +80,8 @@ export default function DriverDashboard({ currentUser, onLogout }: Props) {
   const [activeOrderId, setActiveOrderId] = useState<number | null>(null);
   const [balance, setBalance] = useState(0);
   const [doneCount, setDoneCount] = useState(0);
+  const [earnedToday, setEarnedToday] = useState(0);
+  const [tripsToday, setTripsToday] = useState(0);
   const [lastEarned, setLastEarned] = useState(0);
   const [loading, setLoading] = useState(true);
   const [isMobile, setIsMobile] = useState(window.innerWidth <= 900);
@@ -93,43 +99,60 @@ export default function DriverDashboard({ currentUser, onLogout }: Props) {
 
   const getKm = (o: Order) => Number(o.distance_km ?? o.km ?? 0);
 
+  // === ВЬЮ: v_waiting_orders + менің белсенді заказым ===
   const loadOrders = async () => {
-    const { data, error } = await supabase
-      .from('orders')
+    // 1) Күтіп тұрғандар — вью-ден (comment + service_label + жолаушы бар)
+    const { data: waiting } = await supabase
+      .from('v_waiting_orders')
       .select('*')
-      .in('status', ['waiting', 'new', 'accepted', 'to_pickup', 'to_destination'])
       .order('id', { ascending: false });
-    if (!error && data) {
-      const sorted = [...(data as Order[])].sort((a, b) => {
-        const rank = (s: string) => (s === 'waiting' || s === 'new' ? 0 : 1);
-        return rank(a.status) - rank(b.status) || b.id - a.id;
-      });
-      setOrders(sorted);
-      setSelected((prev) => {
-        if (prev) {
-          const fresh = sorted.find((d) => d.id === prev.id);
-          if (fresh) return fresh;
-        }
-        return sorted[0] || null;
-      });
+
+    // 2) Менің белсенді заказым — orders-тан
+    let mine: Order[] = [];
+    if (currentUser?.phone) {
+      const { data } = await supabase
+        .from('orders')
+        .select('*')
+        .eq('driver_phone', currentUser.phone)
+        .in('status', ['accepted', 'to_pickup', 'to_destination'])
+        .order('id', { ascending: false });
+      mine = (data as Order[]) || [];
     }
+
+    const merged = [...mine, ...((waiting as Order[]) || [])];
+    // Қайталанбасын
+    const unique = merged.filter((o, i, arr) => arr.findIndex(x => x.id === o.id) === i);
+    const sorted = unique.sort((a, b) => {
+      const rank = (s: string) => (s === 'waiting' || s === 'new' ? 0 : 1);
+      return rank(a.status) - rank(b.status) || b.id - a.id;
+    });
+    setOrders(sorted);
+    setSelected((prev) => {
+      if (prev) {
+        const fresh = sorted.find((d) => d.id === prev.id);
+        if (fresh) return fresh;
+      }
+      return sorted[0] || null;
+    });
     setLoading(false);
   };
 
+  // === ВЬЮ: v_driver_stats — баланс + бүгінгі табыс ===
   const loadDriver = async () => {
-    if (!currentUser?.id && !currentUser?.phone) return;
-    const query = supabase.from('drivers').select('balance, total_orders');
-    const { data } = currentUser?.id
-      ? await query.eq('id', currentUser.id).single()
-      : await query.eq('phone', currentUser.phone).single();
+    if (!currentUser?.phone) return;
+    const { data } = await supabase
+      .from('v_driver_stats')
+      .select('*')
+      .eq('phone', currentUser.phone)
+      .maybeSingle();
     if (data) {
-      setBalance(data.balance || 0);
-      setDoneCount(data.total_orders || 0);
+      setBalance(Number(data.total_earned || 0));
+      setDoneCount(Number(data.completed_trips || 0));
+      setEarnedToday(Number(data.earned_today || 0));
+      setTripsToday(Number(data.trips_today || 0));
     }
   };
 
-  // === ТҮЗЕТІЛДІ №1: Белсенді заказды тек driver_phone арқылы іздейміз ===
-  // Бұрын driver_id арқылы іздейтін, сол foreign key қатесіне алып келетін
   useEffect(() => {
     const restoreActive = async () => {
       const phone = currentUser?.phone;
@@ -165,7 +188,7 @@ export default function DriverDashboard({ currentUser, onLogout }: Props) {
         loadOrders();
       })
       .subscribe();
-    const timer = setInterval(() => { loadOrders(); }, 3000);
+    const timer = setInterval(() => { loadOrders(); loadDriver(); }, 3000);
     const onFocus = () => loadOrders();
     const onVisible = () => { if (!document.hidden) loadOrders(); };
     window.addEventListener('focus', onFocus);
@@ -179,6 +202,7 @@ export default function DriverDashboard({ currentUser, onLogout }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeOrderId]);
 
+  // === ФУНКЦИЯ: update_driver_location — орны бір транзакцияда жаңарады ===
   useEffect(() => {
     if (!activeOrderId || !('geolocation' in navigator)) return;
     const sendPos = (lat: number, lng: number) => {
@@ -186,11 +210,11 @@ export default function DriverDashboard({ currentUser, onLogout }: Props) {
       if (now - lastSentRef.current < 3000) return;
       lastSentRef.current = now;
       setMyPos([lat, lng]);
-      supabase.from('orders').update({
-        driver_lat: lat,
-        driver_lng: lng,
-        driver_updated_at: new Date().toISOString(),
-      }).eq('id', activeOrderId);
+      supabase.rpc('update_driver_location', {
+        p_phone: currentUser?.phone,
+        p_lat: lat,
+        p_lng: lng,
+      });
     };
     const watchId = navigator.geolocation.watchPosition(
       (pos) => sendPos(pos.coords.latitude, pos.coords.longitude),
@@ -203,6 +227,7 @@ export default function DriverDashboard({ currentUser, onLogout }: Props) {
       { enableHighAccuracy: true }
     );
     return () => navigator.geolocation.clearWatch(watchId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeOrderId]);
 
   const fromPos: [number, number] =
@@ -267,69 +292,64 @@ export default function DriverDashboard({ currentUser, onLogout }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selected?.id, geoFrom, geoTo]);
 
-  // === ТҮЗЕТІЛДІ №2: Ең басты жер - driver_id жібермейміз ===
-  // Бұрын: driver_id: currentUser?.id -> foreign key қатесі шығатын
-  // Қазір: driver_id: null, тек driver_phone қолданамыз
+  // === ТРАНЗАКЦИЯ: accept_order — FOR UPDATE, екі жүргізуші ала алмайды ===
   const handleAccept = async (o: Order) => {
     if (activeOrderId) return alert('Алдымен белсенді заказды аяқта!');
-
-    const { data: fresh } = await supabase.from('orders').select('status').eq('id', o.id).single();
-    if (fresh && fresh.status !== 'waiting' && fresh.status !== 'new') {
-      alert('Бұл заказды басқа жүргізуші алып қойды');
+    const { data, error } = await supabase.rpc('accept_order', {
+      p_order_id: o.id,
+      p_driver_phone: currentUser?.phone || null,
+      p_driver_lat: myPos?.[0] ?? null,
+      p_driver_lng: myPos?.[1] ?? null,
+    });
+    if (error) {
+      alert(error.message.includes('алып қойған') ? 'Бұл заказды басқа жүргізуші алып қойған' : 'Қате: ' + error.message);
       loadOrders();
       return;
     }
-
-    const { error } = await supabase.from('orders').update({
-      status: 'accepted',
-      driver_id: null,
-      driver_phone: currentUser?.phone || null,
-      driver_lat: myPos?.[0] ?? null,
-      driver_lng: myPos?.[1] ?? null,
-    }).eq('id', o.id);
-
-    if (error) {
-      alert('Қате: ' + error.message);
-      console.log('accept error:', error);
-      return;
-    }
-
     setActiveOrderId(o.id);
-    setSelected(o);
+    setSelected((data as Order) || o);
     setStatus('to_pickup');
     setOnline(true);
     loadOrders();
   };
 
+  // === ТРАНЗАКЦИЯ: start_trip ===
   const handleArrived = async () => {
     if (!activeOrderId) return;
+    const { error } = await supabase.rpc('start_trip', {
+      p_order_id: activeOrderId,
+      p_driver_phone: currentUser?.phone,
+    });
+    if (error) { alert('Қате: ' + error.message); return; }
     setStatus('to_destination');
-    await supabase.from('orders').update({ status: 'to_destination' }).eq('id', activeOrderId);
+    loadOrders();
   };
 
+  // === ТРАНЗАКЦИЯ: complete_order — заказ + баланс + күндік есеп бірге ===
   const handleFinish = async () => {
     if (!selected) return;
-    const { error } = await supabase.from('orders').update({ status: 'completed' }).eq('id', selected.id);
+    const { error } = await supabase.rpc('complete_order', {
+      p_order_id: selected.id,
+      p_driver_phone: currentUser?.phone,
+    });
     if (error) { alert('Қате: ' + error.message); return; }
-    setBalance((b) => b + selected.price);
-    setDoneCount((c) => c + 1);
     setLastEarned(selected.price);
     setStatus('done');
-    setTimeout(() => loadDriver(), 800);
+    loadDriver();
+    loadOrders();
   };
 
-  // === ТҮЗЕТІЛДІ №3: Бас тартуда да driver_id: null ===
+  // === ТРАНЗАКЦИЯ: cancel_order — триггер тарихқа жазады ===
   const handleCancelByDriver = async () => {
     if (!activeOrderId || !confirm('Заказдан бас тартасың ба? Жолаушыға хабар барады.')) return;
-    await supabase.from('orders').update({
-      status: 'waiting',
-      driver_id: null,
-      driver_phone: null,
-      driver_lat: null,
-      driver_lng: null,
-    }).eq('id', activeOrderId);
+    const { error } = await supabase.rpc('cancel_order', {
+      p_order_id: activeOrderId,
+      p_by: 'driver',
+    });
+    if (error) { alert('Қате: ' + error.message); return; }
     setActiveOrderId(null);
     setStatus('idle');
+    loadOrders();
   };
 
   const handleNewOrder = () => {
@@ -343,6 +363,9 @@ export default function DriverDashboard({ currentUser, onLogout }: Props) {
 
   const statusText = status === 'to_pickup' ? '🚖 Жолаушыға бара жатырсың' : status === 'to_destination' ? '🛣️ Жолаушыны жеткізіп жатырсың' : status === 'done' ? '✅ Жеткізілді' : '';
   const statusColor = status === 'done' ? '#00A651' : '#FF9500';
+
+  const serviceLabel = (o: Order) =>
+    o.service_label || (o.tariff === 'delivery' ? '🛵 Жеткізу' : o.tariff === 'cargo' ? '🚚 Жүк' : '🚕 Такси');
 
   const list = (
     <>
@@ -360,7 +383,8 @@ export default function DriverDashboard({ currentUser, onLogout }: Props) {
         </div>
         <div style={{ display: 'flex', gap: 12, marginTop: 14, fontSize: 13, flexWrap: 'wrap' }}>
           <span>💰 Баланс: <b>{balance.toLocaleString('ru-RU')} ₸</b></span>
-          <span>📦 Заказ: <b>{doneCount}</b></span>
+          <span>📦 Барлығы: <b>{doneCount}</b></span>
+          <span>📅 Бүгін: <b>{tripsToday} сапар • {earnedToday.toLocaleString('ru-RU')} ₸</b></span>
           {lastEarned > 0 && <span style={{ background: '#00A651', padding: '2px 8px', borderRadius: 20, fontWeight: 800 }}>+{lastEarned} ₸</span>}
         </div>
       </div>
@@ -370,6 +394,7 @@ export default function DriverDashboard({ currentUser, onLogout }: Props) {
           <div style={{ fontWeight: 800, fontSize: 15 }}>{statusText}</div>
           <div style={{ fontSize: 13, marginTop: 6, opacity: 0.95 }}>Заказ #{activeOrderId} • {routeDistance.toFixed(1)} км • ⏱ ~{routeTime} мин</div>
           <div style={{ fontSize: 12, marginTop: 6, opacity: 0.9 }}>📍 {selected?.from_address} → 🏁 {selected?.to_address}</div>
+          {selected?.comment && <div style={{ fontSize: 12, marginTop: 6, background: 'rgba(255,255,255,0.2)', padding: '6px 10px', borderRadius: 10 }}>💬 {selected.comment}</div>}
           {status === 'to_pickup' && <button onClick={handleArrived} style={{ width: '100%', marginTop: 12, padding: '14px 0', borderRadius: 12, border: 'none', background: '#fff', color: statusColor, fontWeight: 800 }}>📍 Бардым / Алдым - Жолға шығу</button>}
           {status === 'to_destination' && <button onClick={handleFinish} style={{ width: '100%', marginTop: 12, padding: '14px 0', borderRadius: 12, border: 'none', background: '#fff', color: statusColor, fontWeight: 800 }}>🏁 Жеттім - Аяқтау</button>}
           {status === 'done' && <button onClick={handleNewOrder} style={{ width: '100%', marginTop: 12, padding: '14px 0', borderRadius: 12, border: 'none', background: '#fff', color: statusColor, fontWeight: 800 }}>🔄 Жаңа заказ күту</button>}
@@ -386,10 +411,12 @@ export default function DriverDashboard({ currentUser, onLogout }: Props) {
           <div key={o.id} onClick={() => setSelected(o)} style={{ background: selected?.id === o.id ? '#EAF2FF' : '#fff', border: selected?.id === o.id ? '2px solid #1565D8' : '1px solid #E5E7EB', borderRadius: 16, padding: 14, cursor: 'pointer' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
               <div>
-                <div style={{ fontWeight: 800, fontSize: 15 }}>Заказ №{o.id} • {o.tariff || 'economy'}</div>
+                <div style={{ fontWeight: 800, fontSize: 15 }}>Заказ №{o.id} • {serviceLabel(o)}</div>
                 <div style={{ fontSize: 13, color: '#333', marginTop: 6 }}>📍 {o.from_address || 'А нүктесі'}</div>
                 <div style={{ fontSize: 13, color: '#333' }}>🏁 {o.to_address || 'Б нүктесі'}</div>
                 <div style={{ fontSize: 12, color: '#888', marginTop: 6 }}>{getKm(o).toFixed(1)} км • ⏱ ~{Math.round(getKm(o) * 3)} мин</div>
+                {o.comment && <div style={{ fontSize: 12, color: '#555', marginTop: 6, background: '#F7F8FA', padding: '6px 10px', borderRadius: 10 }}>💬 {o.comment}</div>}
+                {(o.passenger_name || o.passenger_phone) && <div style={{ fontSize: 12, color: '#1565D8', marginTop: 4, fontWeight: 700 }}>👤 {o.passenger_name || ''} {o.passenger_phone ? `• ${o.passenger_phone}` : ''}</div>}
               </div>
               <div style={{ textAlign: 'right' }}>
                 <div style={{ fontWeight: 800, fontSize: 18, color: '#1565D8' }}>{Number(o.price || 0).toLocaleString('ru-RU')} ₸</div>
