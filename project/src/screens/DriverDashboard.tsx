@@ -21,7 +21,10 @@ type Order = {
   to_lng: number | null;
   status: string;
   driver_id?: string | null;
+  driver_phone?: string | null;
   user_id?: string | null;
+  driver_lat?: number | null;
+  driver_lng?: number | null;
 };
 
 const DEFAULT_FROM: [number, number] = [43.235, 76.9];
@@ -32,6 +35,13 @@ const icon = new L.Icon({
   shadowUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png',
   iconSize: [25, 41],
   iconAnchor: [12, 41],
+});
+
+const driverIcon = new L.DivIcon({
+  html: `<div style="font-size:34px; filter: drop-shadow(0 2px 5px rgba(0,0,0,0.4))">🚖</div>`,
+  className: '',
+  iconSize: [34, 34],
+  iconAnchor: [17, 17],
 });
 
 async function geocodeAddress(address: string): Promise<[number, number] | null> {
@@ -71,7 +81,9 @@ export default function DriverDashboard({ currentUser, onLogout }: Props) {
   const [isMobile, setIsMobile] = useState(window.innerWidth <= 900);
   const [geoFrom, setGeoFrom] = useState<[number, number] | null>(null);
   const [geoTo, setGeoTo] = useState<[number, number] | null>(null);
+  const [myPos, setMyPos] = useState<[number, number] | null>(null);
   const routeReqId = useRef(0);
+  const lastSentRef = useRef(0);
 
   useEffect(() => {
     const fn = () => setIsMobile(window.innerWidth <= 900);
@@ -86,6 +98,7 @@ export default function DriverDashboard({ currentUser, onLogout }: Props) {
       .from('orders')
       .select('*')
       .neq('status', 'completed')
+      .neq('status', 'cancelled')
       .order('id', { ascending: false });
     if (!error && data) {
       setOrders(data as Order[]);
@@ -112,17 +125,71 @@ export default function DriverDashboard({ currentUser, onLogout }: Props) {
     }
   };
 
+  // Бет ашылғанда: менің белсенді заказым бар ма? - қайта кірсе жоғалмайды
   useEffect(() => {
+    const restoreActive = async () => {
+      const phone = currentUser?.phone;
+      const id = currentUser?.id;
+      if (!phone && !id) return;
+      let q = supabase.from('orders').select('*').in('status', ['accepted', 'to_pickup', 'to_destination']);
+      const { data } = phone
+        ? await q.eq('driver_phone', phone).order('id', { ascending: false }).limit(1).maybeSingle()
+        : await q.eq('driver_id', id).order('id', { ascending: false }).limit(1).maybeSingle();
+      if (data) {
+        setActiveOrderId(data.id);
+        setSelected(data as Order);
+        setStatus(data.status === 'to_destination' ? 'to_destination' : 'to_pickup');
+      }
+    };
+    restoreActive();
     loadOrders();
     loadDriver();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
-    const ch = supabase.channel('orders-change')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, () => loadOrders())
+    const ch = supabase.channel('orders-change-driver')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, (payload: any) => {
+        // Жолаушы заказды болдырмаса - жүргізушіде де өшеді
+        if (payload.eventType === 'UPDATE' && payload.new?.status === 'cancelled' && payload.new?.id === activeOrderId) {
+          alert('Жолаушы заказды болдырмады');
+          setActiveOrderId(null);
+          setStatus('idle');
+        }
+        loadOrders();
+      })
       .subscribe();
     return () => { supabase.removeChannel(ch); };
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeOrderId]);
+
+  // === СИНХРОН: жүргізуші орнын әр 3 сек сайын жолаушыға жіберу ===
+  useEffect(() => {
+    if (!activeOrderId || !('geolocation' in navigator)) return;
+    const sendPos = (lat: number, lng: number) => {
+      const now = Date.now();
+      if (now - lastSentRef.current < 3000) return; // спам болмасын
+      lastSentRef.current = now;
+      setMyPos([lat, lng]);
+      supabase.from('orders').update({
+        driver_lat: lat,
+        driver_lng: lng,
+        driver_updated_at: new Date().toISOString(),
+      }).eq('id', activeOrderId);
+    };
+    const watchId = navigator.geolocation.watchPosition(
+      (pos) => sendPos(pos.coords.latitude, pos.coords.longitude),
+      () => {},
+      { enableHighAccuracy: true, maximumAge: 2000, timeout: 10000 }
+    );
+    // Алғашқы орынды бірден ал
+    navigator.geolocation.getCurrentPosition(
+      (pos) => sendPos(pos.coords.latitude, pos.coords.longitude),
+      () => {},
+      { enableHighAccuracy: true }
+    );
+    return () => navigator.geolocation.clearWatch(watchId);
+  }, [activeOrderId]);
 
   const fromPos: [number, number] =
     geoFrom ??
@@ -133,6 +200,12 @@ export default function DriverDashboard({ currentUser, onLogout }: Props) {
 
   useEffect(() => {
     if (!selected?.from_address || !selected?.to_address) return;
+    // Егер координат базада бар болса - geocode жасама
+    if (selected.from_lat && selected.to_lat) {
+      setGeoFrom([selected.from_lat, selected.from_lng!]);
+      setGeoTo([selected.to_lat, selected.to_lng!]);
+      return;
+    }
     setGeoFrom(null);
     setGeoTo(null);
     let cancelled = false;
@@ -182,15 +255,20 @@ export default function DriverDashboard({ currentUser, onLogout }: Props) {
   }, [selected?.id, geoFrom, geoTo]);
 
   const handleAccept = async (o: Order) => {
-    setActiveOrderId(o.id);
-    setSelected(o);
-    setStatus('to_pickup');
-    setOnline(true);
-    await supabase.from('orders').update({
+    if (activeOrderId) return alert('Алдымен белсенді заказды аяқта!');
+    // Екі жүргізуші бір заказды алмауы үшін - тек waiting күйіндегіні аламыз
+    const { data, error } = await supabase.from('orders').update({
       status: 'accepted',
       driver_id: currentUser?.id || null,
       driver_phone: currentUser?.phone || null,
-    }).eq('id', o.id);
+      driver_lat: myPos?.[0] ?? null,
+      driver_lng: myPos?.[1] ?? null,
+    }).eq('id', o.id).in('status', ['waiting', 'new']).select().single();
+    if (error || !data) { alert('Бұл заказды басқа жүргізуші алып қойды'); loadOrders(); return; }
+    setActiveOrderId(o.id);
+    setSelected(data as Order);
+    setStatus('to_pickup');
+    setOnline(true);
   };
 
   const handleArrived = async () => {
@@ -208,6 +286,13 @@ export default function DriverDashboard({ currentUser, onLogout }: Props) {
     setLastEarned(selected.price);
     setStatus('done');
     setTimeout(() => loadDriver(), 800);
+  };
+
+  const handleCancelByDriver = async () => {
+    if (!activeOrderId || !confirm('Заказдан бас тартасың ба? Жолаушыға хабар барады.')) return;
+    await supabase.from('orders').update({ status: 'waiting', driver_id: null, driver_phone: null, driver_lat: null, driver_lng: null }).eq('id', activeOrderId);
+    setActiveOrderId(null);
+    setStatus('idle');
   };
 
   const handleNewOrder = () => {
@@ -247,9 +332,11 @@ export default function DriverDashboard({ currentUser, onLogout }: Props) {
         <div style={{ background: statusColor, color: '#fff', borderRadius: 16, padding: 14, marginBottom: 12 }}>
           <div style={{ fontWeight: 800, fontSize: 15 }}>{statusText}</div>
           <div style={{ fontSize: 13, marginTop: 6, opacity: 0.95 }}>Заказ #{activeOrderId} • {routeDistance.toFixed(1)} км • ⏱ ~{routeTime} мин</div>
-          {status === 'to_pickup' && <button onClick={handleArrived} style={{ width: '100%', marginTop: 12, padding: '14px 0', borderRadius: 12, border: 'none', background: '#fff', color: statusColor, fontWeight: 800 }}>📍 Бардым / Алдым</button>}
+          <div style={{ fontSize: 12, marginTop: 6, opacity: 0.9 }}>📍 {selected?.from_address} → 🏁 {selected?.to_address}</div>
+          {status === 'to_pickup' && <button onClick={handleArrived} style={{ width: '100%', marginTop: 12, padding: '14px 0', borderRadius: 12, border: 'none', background: '#fff', color: statusColor, fontWeight: 800 }}>📍 Бардым / Алдым - Жолға шығу</button>}
           {status === 'to_destination' && <button onClick={handleFinish} style={{ width: '100%', marginTop: 12, padding: '14px 0', borderRadius: 12, border: 'none', background: '#fff', color: statusColor, fontWeight: 800 }}>🏁 Жеттім - Аяқтау</button>}
           {status === 'done' && <button onClick={handleNewOrder} style={{ width: '100%', marginTop: 12, padding: '14px 0', borderRadius: 12, border: 'none', background: '#fff', color: statusColor, fontWeight: 800 }}>🔄 Жаңа заказ күту</button>}
+          {status !== 'done' && <button onClick={handleCancelByDriver} style={{ width: '100%', marginTop: 8, padding: '10px 0', borderRadius: 12, border: '1px solid rgba(255,255,255,0.6)', background: 'transparent', color: '#fff', fontWeight: 700, fontSize: 13 }}>Заказдан бас тарту</button>}
         </div>
       )}
 
@@ -275,7 +362,7 @@ export default function DriverDashboard({ currentUser, onLogout }: Props) {
             {activeOrderId === o.id ? (
               <div style={{ marginTop: 10, padding: '10px 0', textAlign: 'center', fontWeight: 800, color: '#00A651', background: '#E6F9ED', borderRadius: 10 }}>✅ Белсенді заказ</div>
             ) : (
-              <button onClick={(e) => { e.stopPropagation(); handleAccept(o); }} style={{ width: '100%', marginTop: 10, padding: '12px 0', borderRadius: 12, border: 'none', background: '#00A651', color: '#fff', fontWeight: 800, fontSize: 14 }}>Қабылдау ✓</button>
+              <button onClick={(e) => { e.stopPropagation(); handleAccept(o); }} disabled={!!activeOrderId} style={{ width: '100%', marginTop: 10, padding: '12px 0', borderRadius: 12, border: 'none', background: activeOrderId ? '#ccc' : '#00A651', color: '#fff', fontWeight: 800, fontSize: 14 }}>Қабылдау ✓</button>
             )}
           </div>
         ))}
@@ -294,6 +381,7 @@ export default function DriverDashboard({ currentUser, onLogout }: Props) {
         <Marker position={toPos} icon={icon}>
           <Popup><b>Б - {selected?.to_address || 'Межелі жер'}</b></Popup>
         </Marker>
+        {myPos && <Marker position={myPos} icon={driverIcon}><Popup><b>🚖 Сен осындасың</b></Popup></Marker>}
         {route.length > 1 && <Polyline key={selected?.id} positions={route} color="#1565D8" weight={5} />}
       </MapContainer>
       <div style={{ position: 'absolute', top: 10, left: 10, zIndex: 1000, background: '#fff', padding: '8px 12px', borderRadius: 20, fontSize: 13, fontWeight: 800, boxShadow: '0 2px 10px rgba(0,0,0,0.15)' }}>

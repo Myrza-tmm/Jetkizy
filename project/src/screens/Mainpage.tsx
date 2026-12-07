@@ -22,6 +22,9 @@ type ActiveOrder = {
   status: string;
   driver_id?: string | null;
   driver_phone?: string | null;
+  driver_lat?: number | null;
+  driver_lng?: number | null;
+  driver_updated_at?: string | null;
 };
 
 const icon = new L.Icon({
@@ -29,6 +32,13 @@ const icon = new L.Icon({
   shadowUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png',
   iconSize: [25, 41],
   iconAnchor: [12, 41],
+});
+
+const driverIcon = new L.DivIcon({
+  html: `<div style="font-size:34px; filter: drop-shadow(0 2px 5px rgba(0,0,0,0.4))">🚖</div>`,
+  className: '',
+  iconSize: [34, 34],
+  iconAnchor: [17, 17],
 });
 
 async function geocodeAddress(address: string): Promise<[number, number] | null> {
@@ -42,7 +52,7 @@ async function geocodeAddress(address: string): Promise<[number, number] | null>
 
 function statusInfo(status: string) {
   if (status === 'waiting' || status === 'new') return { text: '🔍 Жүргізуші ізделуде...', color: '#FF9500', sub: 'Жақын жердегі жүргізуші ізделіп жатыр, күте тұр' };
-  if (status === 'accepted' || status === 'to_pickup') return { text: '🚖 Жүргізуші қабылдады, саған келе жатыр', color: '#1565D8', sub: 'Жүргізуші саған қарай шықты' };
+  if (status === 'accepted' || status === 'to_pickup') return { text: '🚖 Жүргізуші қабылдады, саған келе жатыр', color: '#1565D8', sub: 'Жүргізуші саған қарай шықты, картадан көре аласың' };
   if (status === 'to_destination') return { text: '🛣️ Жолдасың, межелі жерге бара жатырсың', color: '#1565D8', sub: 'Жүргізуші сені алып, бара жатыр' };
   if (status === 'completed') return { text: '✅ Жеттің! Сапар аяқталды', color: '#00A651', sub: 'Рахмет, қайта жолыққанша!' };
   return { text: status, color: '#666', sub: '' };
@@ -106,7 +116,6 @@ export default function Mainpage({ currentUser, onLogout }: Props) {
   const [routeTime, setRouteTime] = useState(0);
   const [loadingRoute, setLoadingRoute] = useState(false);
   const [isMobile, setIsMobile] = useState(window.innerWidth <= 768);
-  // === ЖАҢА: белсенді заказды тірі бақылау ===
   const [showConfirm, setShowConfirm] = useState(false);
   const [activeOrder, setActiveOrder] = useState<ActiveOrder | null>(null);
   const [driverInfo, setDriverInfo] = useState<any>(null);
@@ -121,7 +130,6 @@ export default function Mainpage({ currentUser, onLogout }: Props) {
   const selected = TARIFFS.find((t) => t.id === tariff)!;
   const finalPrice = toPos ? Math.round(selected.base + routeDistance * selected.perKm) : selected.base;
 
-  // Белсенді заказды қайта жүктеу - бетті ашқанда ескі іздеудегі заказ болса, жоғалтпаймыз
   useEffect(() => {
     const loadActive = async () => {
       const userId = (currentUser as any)?.id;
@@ -132,7 +140,7 @@ export default function Mainpage({ currentUser, onLogout }: Props) {
     loadActive();
   }, []);
 
-  // Жүргізуші әр басқан сайын жолаушыда жаңару: realtime + 3 сек сайын қайта сұрау
+  // === СИНХРОН: жүргізуші статус / орнын өзгертсе - жолаушыда бірден жаңарады ===
   useEffect(() => {
     if (!activeOrder) return;
     const id = activeOrder.id;
@@ -149,18 +157,11 @@ export default function Mainpage({ currentUser, onLogout }: Props) {
         const fresh = payload.new as ActiveOrder;
         setActiveOrder(fresh);
         if (fresh.driver_phone) loadDriver(fresh.driver_phone);
+        // Жүргізуші бас тартса - қайта іздеуге түседі
+        if (fresh.status === 'waiting' || fresh.status === 'new') setDriverInfo(null);
       })
       .subscribe();
-
-    const timer = setInterval(async () => {
-      const { data } = await supabase.from('orders').select('*').eq('id', id).maybeSingle();
-      if (data) {
-        setActiveOrder(data as ActiveOrder);
-        if ((data as ActiveOrder).driver_phone) loadDriver((data as ActiveOrder).driver_phone);
-      }
-    }, 3000);
-
-    return () => { supabase.removeChannel(ch); clearInterval(timer); };
+    return () => { supabase.removeChannel(ch); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeOrder?.id]);
 
@@ -194,14 +195,12 @@ export default function Mainpage({ currentUser, onLogout }: Props) {
     else { setTo(address); setToPos([lat, lng]); }
   };
 
-  // 1-қадам: Тапсырыс беру басқан соң растау терезесі
   const handleOrder = () => {
     if (!to.trim()) return alert('Баратын жерді енгіз!');
     if (!from.trim()) return alert('Қайдан шығатыныңды енгіз!');
     setShowConfirm(true);
   };
 
-  // 2-қадам: OK басқан соң - бірден заказ жасап, "Іздеуде" экранына көшеміз
   const handleConfirmOrder = async () => {
     setShowConfirm(false);
     setCreating(true);
@@ -212,7 +211,6 @@ export default function Mainpage({ currentUser, onLogout }: Props) {
       const { data: calcData } = await supabase.rpc('calc_price', { p_tariff: tariff, p_km: Number(routeDistance.toFixed(2)) });
       if (calcData) priceToSave = calcData;
 
-      // Адрес мәтінмен жазылса, координаттарды өзіміз табамыз - жүргізушінің картасы осыдан жұмыс істейді
       let fLat = fromPos[0];
       let fLng = fromPos[1];
       let tLat = toPos?.[0];
@@ -221,9 +219,7 @@ export default function Mainpage({ currentUser, onLogout }: Props) {
         const c = await geocodeAddress(to);
         if (c) { tLat = c[0]; tLng = c[1]; setToPos(c); }
       }
-      if (from.includes(',') && from.split(',').length === 2 && !isNaN(Number(from.split(',')[0]))) {
-        // from - координат болса, солай қалады
-      } else if (fromPos[0] === 43.235 && fromPos[1] === 76.9 && from) {
+      if (fromPos[0] === 43.235 && fromPos[1] === 76.9 && from) {
         const c = await geocodeAddress(from);
         if (c) { fLat = c[0]; fLng = c[1]; setFromPos(c); }
       }
@@ -277,7 +273,10 @@ export default function Mainpage({ currentUser, onLogout }: Props) {
     { id: 'scooter', label: '🛴 Самокат', color: '#00B8D4' },
   ];
 
-  // Белсенді заказ баннері - мобильный + десктопта бірдей
+  // Жүргізуші маркері бар ма?
+  const showDriverOnMap = !!activeOrder?.driver_lat && !!activeOrder?.driver_lng && ['accepted', 'to_pickup', 'to_destination'].includes(activeOrder.status);
+  const driverPos: [number, number] | null = showDriverOnMap ? [activeOrder!.driver_lat!, activeOrder!.driver_lng!] : null;
+
   const activeBanner = activeOrder && (() => {
     const s = statusInfo(activeOrder.status);
     return (
@@ -335,7 +334,20 @@ export default function Mainpage({ currentUser, onLogout }: Props) {
     </div>
   );
 
-  // ТЕЛЕФОН - ТИІСПЕДІМ, тек activeBanner + confirmModal қосылды
+  // Жүргізуші маркері + пунктир сызық - мобильный және десктопқа ортақ
+  const driverMarkers = (
+    <>
+      {driverPos && (
+        <Marker position={driverPos} icon={driverIcon}>
+          <Popup>🚖 Жүргізуші келе жатыр<br />📞 {driverInfo?.phone || activeOrder?.driver_phone || ''}<br />{driverInfo?.car_model || ''} • {driverInfo?.car_number || ''}</Popup>
+        </Marker>
+      )}
+      {driverPos && activeOrder?.status === 'accepted' && (
+        <Polyline positions={[driverPos, fromPos]} pathOptions={{ color: '#FF9500', weight: 4, dashArray: '8 8', opacity: 0.9 }} />
+      )}
+    </>
+  );
+
   if (isMobile) {
     return (
       <>
@@ -360,8 +372,9 @@ export default function Mainpage({ currentUser, onLogout }: Props) {
               {mode === 'scooter' && SCOOTERS.map(s => (
                 <Marker key={s.id} position={s.pos} icon={icon}><Popup>🛴 {s.name}<br />🔋 {s.battery}% • {s.price}</Popup></Marker>
               ))}
+              {mode === 'taxi' && driverMarkers}
             </MapContainer>
-            {activeOrder && <div style={{ position: 'absolute', bottom: 10, left: 10, right: 10, zIndex: 1000, background: '#fff', padding: '8px 12px', borderRadius: 12, fontSize: 13, fontWeight: 800, boxShadow: '0 2px 10px rgba(0,0,0,0.2)' }}>{statusInfo(activeOrder.status).text}</div>}
+            {activeOrder && <div style={{ position: 'absolute', bottom: 10, left: 10, right: 10, zIndex: 1000, background: '#fff', padding: '8px 12px', borderRadius: 12, fontSize: 13, fontWeight: 800, boxShadow: '0 2px 10px rgba(0,0,0,0.2)' }}>{statusInfo(activeOrder.status).text}{driverPos ? ' • 📍 Картадан көре аласың' : ''}</div>}
           </div>
           <div style={{ flex: 1, overflowY: 'auto', padding: '16px 16px 24px', background: '#fff', borderTopLeftRadius: 20, borderTopRightRadius: 20, marginTop: -14, position: 'relative', zIndex: 10, boxShadow: '0 -4px 20px rgba(0,0,0,0.1)' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
@@ -550,6 +563,7 @@ export default function Mainpage({ currentUser, onLogout }: Props) {
             {mode === 'scooter' && SCOOTERS.map(s => (
               <Marker key={s.id} position={s.pos} icon={icon}><Popup>🛴 {s.name}<br />🔋 {s.battery}% • {s.price}</Popup></Marker>
             ))}
+            {mode === 'taxi' && driverMarkers}
           </MapContainer>
         </div>
         <AiHelper />
