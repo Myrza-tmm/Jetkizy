@@ -128,15 +128,20 @@ export default function DriverDashboard({ currentUser, onLogout }: Props) {
     }
   };
 
+  // === ТҮЗЕТІЛДІ №1: Белсенді заказды тек driver_phone арқылы іздейміз ===
+  // Бұрын driver_id арқылы іздейтін, сол foreign key қатесіне алып келетін
   useEffect(() => {
     const restoreActive = async () => {
       const phone = currentUser?.phone;
-      const id = currentUser?.id;
-      if (!phone && !id) return;
-      let q = supabase.from('orders').select('*').in('status', ['accepted', 'to_pickup', 'to_destination']);
-      const { data } = phone
-        ? await q.eq('driver_phone', phone).order('id', { ascending: false }).limit(1).maybeSingle()
-        : await q.eq('driver_id', id).order('id', { ascending: false }).limit(1).maybeSingle();
+      if (!phone) return;
+      const { data } = await supabase
+        .from('orders')
+        .select('*')
+        .in('status', ['accepted', 'to_pickup', 'to_destination'])
+        .eq('driver_phone', phone)
+        .order('id', { ascending: false })
+        .limit(1)
+        .maybeSingle();
       if (data) {
         setActiveOrderId(data.id);
         setSelected(data as Order);
@@ -149,7 +154,6 @@ export default function DriverDashboard({ currentUser, onLogout }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // === ЗАКАЗ REFRESH-СІЗ КЕЛУ ҮШІН: realtime + 3 сек polling + focus ===
   useEffect(() => {
     const ch = supabase.channel('orders-change-driver-v2')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, (payload: any) => {
@@ -175,7 +179,6 @@ export default function DriverDashboard({ currentUser, onLogout }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeOrderId]);
 
-  // === СИНХРОН: жүргізуші орнын жолаушыға жіберу ===
   useEffect(() => {
     if (!activeOrderId || !('geolocation' in navigator)) return;
     const sendPos = (lat: number, lng: number) => {
@@ -264,7 +267,9 @@ export default function DriverDashboard({ currentUser, onLogout }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selected?.id, geoFrom, geoTo]);
 
-  // === ТҮЗЕТІЛГЕН ҚАБЫЛДАУ - "басқа жүргізуші алып қойды" қатесі шықпайды ===
+  // === ТҮЗЕТІЛДІ №2: Ең басты жер - driver_id жібермейміз ===
+  // Бұрын: driver_id: currentUser?.id -> foreign key қатесі шығатын
+  // Қазір: driver_id: null, тек driver_phone қолданамыз
   const handleAccept = async (o: Order) => {
     if (activeOrderId) return alert('Алдымен белсенді заказды аяқта!');
 
@@ -277,7 +282,7 @@ export default function DriverDashboard({ currentUser, onLogout }: Props) {
 
     const { error } = await supabase.from('orders').update({
       status: 'accepted',
-      driver_id: currentUser?.id || null,
+      driver_id: null,
       driver_phone: currentUser?.phone || null,
       driver_lat: myPos?.[0] ?? null,
       driver_lng: myPos?.[1] ?? null,
@@ -313,9 +318,16 @@ export default function DriverDashboard({ currentUser, onLogout }: Props) {
     setTimeout(() => loadDriver(), 800);
   };
 
+  // === ТҮЗЕТІЛДІ №3: Бас тартуда да driver_id: null ===
   const handleCancelByDriver = async () => {
     if (!activeOrderId || !confirm('Заказдан бас тартасың ба? Жолаушыға хабар барады.')) return;
-    await supabase.from('orders').update({ status: 'waiting', driver_id: null, driver_phone: null, driver_lat: null, driver_lng: null }).eq('id', activeOrderId);
+    await supabase.from('orders').update({
+      status: 'waiting',
+      driver_id: null,
+      driver_phone: null,
+      driver_lat: null,
+      driver_lng: null,
+    }).eq('id', activeOrderId);
     setActiveOrderId(null);
     setStatus('idle');
   };
