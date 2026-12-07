@@ -97,17 +97,20 @@ export default function DriverDashboard({ currentUser, onLogout }: Props) {
     const { data, error } = await supabase
       .from('orders')
       .select('*')
-      .neq('status', 'completed')
-      .neq('status', 'cancelled')
+      .in('status', ['waiting', 'new', 'accepted', 'to_pickup', 'to_destination'])
       .order('id', { ascending: false });
     if (!error && data) {
-      setOrders(data as Order[]);
+      const sorted = [...(data as Order[])].sort((a, b) => {
+        const rank = (s: string) => (s === 'waiting' || s === 'new' ? 0 : 1);
+        return rank(a.status) - rank(b.status) || b.id - a.id;
+      });
+      setOrders(sorted);
       setSelected((prev) => {
         if (prev) {
-          const fresh = (data as Order[]).find((d) => d.id === prev.id);
+          const fresh = sorted.find((d) => d.id === prev.id);
           if (fresh) return fresh;
         }
-        return (data[0] as Order) || null;
+        return sorted[0] || null;
       });
     }
     setLoading(false);
@@ -125,7 +128,6 @@ export default function DriverDashboard({ currentUser, onLogout }: Props) {
     }
   };
 
-  // Бет ашылғанда: менің белсенді заказым бар ма? - қайта кірсе жоғалмайды
   useEffect(() => {
     const restoreActive = async () => {
       const phone = currentUser?.phone;
@@ -147,10 +149,10 @@ export default function DriverDashboard({ currentUser, onLogout }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // === ЗАКАЗ REFRESH-СІЗ КЕЛУ ҮШІН: realtime + 3 сек polling + focus ===
   useEffect(() => {
-    const ch = supabase.channel('orders-change-driver')
+    const ch = supabase.channel('orders-change-driver-v2')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, (payload: any) => {
-        // Жолаушы заказды болдырмаса - жүргізушіде де өшеді
         if (payload.eventType === 'UPDATE' && payload.new?.status === 'cancelled' && payload.new?.id === activeOrderId) {
           alert('Жолаушы заказды болдырмады');
           setActiveOrderId(null);
@@ -159,16 +161,26 @@ export default function DriverDashboard({ currentUser, onLogout }: Props) {
         loadOrders();
       })
       .subscribe();
-    return () => { supabase.removeChannel(ch); };
+    const timer = setInterval(() => { loadOrders(); }, 3000);
+    const onFocus = () => loadOrders();
+    const onVisible = () => { if (!document.hidden) loadOrders(); };
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      supabase.removeChannel(ch);
+      clearInterval(timer);
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeOrderId]);
 
-  // === СИНХРОН: жүргізуші орнын әр 3 сек сайын жолаушыға жіберу ===
+  // === СИНХРОН: жүргізуші орнын жолаушыға жіберу ===
   useEffect(() => {
     if (!activeOrderId || !('geolocation' in navigator)) return;
     const sendPos = (lat: number, lng: number) => {
       const now = Date.now();
-      if (now - lastSentRef.current < 3000) return; // спам болмасын
+      if (now - lastSentRef.current < 3000) return;
       lastSentRef.current = now;
       setMyPos([lat, lng]);
       supabase.from('orders').update({
@@ -182,7 +194,6 @@ export default function DriverDashboard({ currentUser, onLogout }: Props) {
       () => {},
       { enableHighAccuracy: true, maximumAge: 2000, timeout: 10000 }
     );
-    // Алғашқы орынды бірден ал
     navigator.geolocation.getCurrentPosition(
       (pos) => sendPos(pos.coords.latitude, pos.coords.longitude),
       () => {},
@@ -200,7 +211,6 @@ export default function DriverDashboard({ currentUser, onLogout }: Props) {
 
   useEffect(() => {
     if (!selected?.from_address || !selected?.to_address) return;
-    // Егер координат базада бар болса - geocode жасама
     if (selected.from_lat && selected.to_lat) {
       setGeoFrom([selected.from_lat, selected.from_lng!]);
       setGeoTo([selected.to_lat, selected.to_lng!]);
@@ -254,21 +264,36 @@ export default function DriverDashboard({ currentUser, onLogout }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selected?.id, geoFrom, geoTo]);
 
+  // === ТҮЗЕТІЛГЕН ҚАБЫЛДАУ - "басқа жүргізуші алып қойды" қатесі шықпайды ===
   const handleAccept = async (o: Order) => {
     if (activeOrderId) return alert('Алдымен белсенді заказды аяқта!');
-    // Екі жүргізуші бір заказды алмауы үшін - тек waiting күйіндегіні аламыз
-    const { data, error } = await supabase.from('orders').update({
+
+    const { data: fresh } = await supabase.from('orders').select('status').eq('id', o.id).single();
+    if (fresh && fresh.status !== 'waiting' && fresh.status !== 'new') {
+      alert('Бұл заказды басқа жүргізуші алып қойды');
+      loadOrders();
+      return;
+    }
+
+    const { error } = await supabase.from('orders').update({
       status: 'accepted',
       driver_id: currentUser?.id || null,
       driver_phone: currentUser?.phone || null,
       driver_lat: myPos?.[0] ?? null,
       driver_lng: myPos?.[1] ?? null,
-    }).eq('id', o.id).in('status', ['waiting', 'new']).select().single();
-    if (error || !data) { alert('Бұл заказды басқа жүргізуші алып қойды'); loadOrders(); return; }
+    }).eq('id', o.id);
+
+    if (error) {
+      alert('Қате: ' + error.message);
+      console.log('accept error:', error);
+      return;
+    }
+
     setActiveOrderId(o.id);
-    setSelected(data as Order);
+    setSelected(o);
     setStatus('to_pickup');
     setOnline(true);
+    loadOrders();
   };
 
   const handleArrived = async () => {
