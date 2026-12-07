@@ -4,7 +4,7 @@ type Props = {
   distance: number;
   timeMin: number;
   hasDestination: boolean;
-  onOrder: (price: number) => void;
+  onOrder: (price: number, deliveryType: string, weight: string) => void;
 };
 
 export default function DeliveryPanel({ distance, timeMin, hasDestination, onOrder }: Props) {
@@ -44,7 +44,7 @@ export default function DeliveryPanel({ distance, timeMin, hasDestination, onOrd
         </div>
       )}
 
-      <button onClick={() => onOrder(price)} style={{ marginTop: 12, width: '100%', padding: '14px 0', borderRadius: 13, border: 'none', background: '#00A651', color: '#fff', fontWeight: 800, fontSize: 15, cursor: 'pointer' }}>
+      <button onClick={() => onOrder(price, deliveryType, weight)} style={{ marginTop: 12, width: '100%', padding: '14px 0', borderRadius: 13, border: 'none', background: '#00A651', color: '#fff', fontWeight: 800, fontSize: 15, cursor: 'pointer' }}>
         {hasDestination ? `Курьер шақыру — ${price}₸` : 'Баратын жерді енгізіңіз'}
       </button>
     </>
