@@ -20,6 +20,7 @@ type ActiveOrder = {
   from_address: string;
   to_address: string;
   status: string;
+  comment?: string | null;
   driver_id?: string | null;
   driver_phone?: string | null;
   driver_lat?: number | null;
@@ -140,7 +141,6 @@ export default function Mainpage({ currentUser, onLogout }: Props) {
     loadActive();
   }, []);
 
-  // === СИНХРОН: жүргізуші статус / орнын өзгертсе - жолаушыда бірден жаңарады ===
   useEffect(() => {
     if (!activeOrder) return;
     const id = activeOrder.id;
@@ -151,13 +151,11 @@ export default function Mainpage({ currentUser, onLogout }: Props) {
       else setDriverInfo({ phone });
     };
     if (activeOrder.driver_phone) loadDriver(activeOrder.driver_phone);
-
     const ch = supabase.channel('my-active-order-' + id)
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'orders', filter: `id=eq.${id}` }, (payload: any) => {
         const fresh = payload.new as ActiveOrder;
         setActiveOrder(fresh);
         if (fresh.driver_phone) loadDriver(fresh.driver_phone);
-        // Жүргізуші бас тартса - қайта іздеуге түседі
         if (fresh.status === 'waiting' || fresh.status === 'new') setDriverInfo(null);
       })
       .subscribe();
@@ -201,16 +199,14 @@ export default function Mainpage({ currentUser, onLogout }: Props) {
     setShowConfirm(true);
   };
 
-  const handleConfirmOrder = async () => {
-    setShowConfirm(false);
+  // === ОРТАҚ: кез келген қызметті orders-қа жіберу ===
+  const createOrderInDb = async (price: number, tariffValue: string, commentText: string) => {
+    if (!to.trim()) return alert('Баратын жерді енгіз!');
+    if (!from.trim()) return alert('Қайдан шығатыныңды енгіз!');
     setCreating(true);
     try {
       const savedUser = JSON.parse(localStorage.getItem('user') || localStorage.getItem('currentUser') || 'null');
       const userId = (currentUser as any)?.id || savedUser?.id || null;
-      let priceToSave = finalPrice;
-      const { data: calcData } = await supabase.rpc('calc_price', { p_tariff: tariff, p_km: Number(routeDistance.toFixed(2)) });
-      if (calcData) priceToSave = calcData;
-
       let fLat = fromPos[0];
       let fLng = fromPos[1];
       let tLat = toPos?.[0];
@@ -223,7 +219,6 @@ export default function Mainpage({ currentUser, onLogout }: Props) {
         const c = await geocodeAddress(from);
         if (c) { fLat = c[0]; fLng = c[1]; setFromPos(c); }
       }
-
       const { data, error } = await supabase.from('orders').insert([{
         user_id: userId,
         from_address: from,
@@ -232,11 +227,11 @@ export default function Mainpage({ currentUser, onLogout }: Props) {
         from_lng: fLng,
         to_lat: tLat ?? null,
         to_lng: tLng ?? null,
-        tariff: tariff,
+        tariff: tariffValue,
         distance_km: Number(routeDistance.toFixed(2)),
-        price: priceToSave,
+        price: price,
         status: 'waiting',
-        comment: comment,
+        comment: commentText,
       }]).select().single();
       if (error) throw error;
       setActiveOrder(data as ActiveOrder);
@@ -246,6 +241,26 @@ export default function Mainpage({ currentUser, onLogout }: Props) {
     } finally {
       setCreating(false);
     }
+  };
+
+  const handleConfirmOrder = async () => {
+    setShowConfirm(false);
+    let priceToSave = finalPrice;
+    const { data: calcData } = await supabase.rpc('calc_price', { p_tariff: tariff, p_km: Number(routeDistance.toFixed(2)) });
+    if (calcData) priceToSave = calcData;
+    await createOrderInDb(priceToSave, tariff, comment);
+  };
+
+  // === ЖЕТКІЗУ — ЕНДІ ALERT ЕМЕС, БАЗАҒА БАРАДЫ ===
+  const handleDeliveryOrder = async (price: number, deliveryType: string, weight: string) => {
+    const typeLabel = deliveryType === 'food' ? '🍔 Тамақ' : deliveryType === 'doc' ? '📄 Құжат' : '📦 Сәлемдеме';
+    const weightLabel = weight === 'heavy' ? 'Ауыр • +500₸' : 'Жеңіл • 2кг дейін';
+    await createOrderInDb(price, 'delivery', `🛵 ЖЕТКІЗУ • ${typeLabel} • Салмағы: ${weightLabel}` + (comment ? ` • ${comment}` : ''));
+  };
+
+  // === ЖҮК — ЕНДІ ALERT ЕМЕС, БАЗАҒА БАРАДЫ ===
+  const handleCargoOrder = async (price: number, cargoName: string, needLoaders: boolean) => {
+    await createOrderInDb(price, 'cargo', `🚚 ЖҮК • ${cargoName} • ${needLoaders ? 'Жүк тиеуші керек (2 адам, +3000₸)' : 'Жүк тиеуші керек емес'}` + (comment ? ` • ${comment}` : ''));
   };
 
   const handleCancelOrder = async () => {
@@ -273,7 +288,6 @@ export default function Mainpage({ currentUser, onLogout }: Props) {
     { id: 'scooter', label: '🛴 Самокат', color: '#00B8D4' },
   ];
 
-  // Жүргізуші маркері бар ма?
   const showDriverOnMap = !!activeOrder?.driver_lat && !!activeOrder?.driver_lng && ['accepted', 'to_pickup', 'to_destination'].includes(activeOrder.status);
   const driverPos: [number, number] | null = showDriverOnMap ? [activeOrder!.driver_lat!, activeOrder!.driver_lng!] : null;
 
@@ -291,6 +305,7 @@ export default function Mainpage({ currentUser, onLogout }: Props) {
             <div>📍 {activeOrder.from_address}</div>
             <div>🏁 {activeOrder.to_address}</div>
             <div>💰 {Number(activeOrder.price).toLocaleString('ru-RU')}₸ • Заказ №{activeOrder.id}</div>
+            {activeOrder.comment && <div>💬 {activeOrder.comment}</div>}
           </div>
         </div>
         {driverInfo && activeOrder.status !== 'waiting' && activeOrder.status !== 'new' && activeOrder.status !== 'completed' && (
@@ -334,7 +349,6 @@ export default function Mainpage({ currentUser, onLogout }: Props) {
     </div>
   );
 
-  // Жүргізуші маркері + пунктир сызық - мобильный және десктопқа ортақ
   const driverMarkers = (
     <>
       {driverPos && (
@@ -347,6 +361,9 @@ export default function Mainpage({ currentUser, onLogout }: Props) {
       )}
     </>
   );
+
+  // hasDestination: тек toPos-қа емес, жазылған адреске де қараймыз — картаны баспай жазса да жұмыс істейді
+  const hasDestinationForPanels = !!to.trim();
 
   if (isMobile) {
     return (
@@ -372,7 +389,7 @@ export default function Mainpage({ currentUser, onLogout }: Props) {
               {mode === 'scooter' && SCOOTERS.map(s => (
                 <Marker key={s.id} position={s.pos} icon={icon}><Popup>🛴 {s.name}<br />🔋 {s.battery}% • {s.price}</Popup></Marker>
               ))}
-              {mode === 'taxi' && driverMarkers}
+              {driverMarkers}
             </MapContainer>
             {activeOrder && <div style={{ position: 'absolute', bottom: 10, left: 10, right: 10, zIndex: 1000, background: '#fff', padding: '8px 12px', borderRadius: 12, fontSize: 13, fontWeight: 800, boxShadow: '0 2px 10px rgba(0,0,0,0.2)' }}>{statusInfo(activeOrder.status).text}{driverPos ? ' • 📍 Картадан көре аласың' : ''}</div>}
           </div>
@@ -387,7 +404,7 @@ export default function Mainpage({ currentUser, onLogout }: Props) {
               </div>
               <button onClick={onLogout} style={{ border: '1px solid #EDEDED', background: '#fff', padding: '7px 12px', borderRadius: 10, fontSize: 12, fontWeight: 600 }}>Шығу</button>
             </div>
-            {mode === 'taxi' && activeBanner}
+            {activeBanner}
             <div style={{ display: 'flex', gap: 6, overflowX: 'auto', padding: '2px 2px 8px', marginBottom: 10, minHeight: 42 }}>
               {MODES.map(m => (
                 <button key={m.id} onClick={() => setMode(m.id)} style={{ flexShrink: 0, height: 38, padding: '0 14px', borderRadius: 20, border: mode === m.id ? `2px solid ${m.color}` : '1px solid #EDEDED', fontWeight: 700, fontSize: 13, background: mode === m.id ? `${m.color}14` : '#fff', color: mode === m.id ? m.color : '#555' }}>{m.label}</button>
@@ -449,8 +466,8 @@ export default function Mainpage({ currentUser, onLogout }: Props) {
                 <button onClick={() => alert(`🚌 ${selectedBus} — орын сақталды!`)} style={{ marginTop: 11, width: '100%', padding: '14px 0', borderRadius: 13, border: 'none', background: '#FF9500', color: '#fff', fontWeight: 800 }}>{selectedBus} — орын алу • 200₸</button>
               </>
             )}
-            {mode === 'delivery' && <DeliveryPanel distance={routeDistance} timeMin={routeTime} hasDestination={!!toPos} onOrder={(price) => alert(`📦 Жеткізу қабылданды!\n${from} → ${to}\nБаға: ${price}₸ • ~${routeTime} мин`)} />}
-            {mode === 'cargo' && <CargoPanel distance={routeDistance} timeMin={routeTime} hasDestination={!!toPos} onOrder={(price, name, loaders) => alert(`🚚 Жүк қабылданды!\n${name} • ${price}₸\nЖүк тиеуші: ${loaders ? 'Иә' : 'Жоқ'}`)} />}
+            {mode === 'delivery' && !activeOrder && <DeliveryPanel distance={routeDistance} timeMin={routeTime} hasDestination={hasDestinationForPanels} onOrder={handleDeliveryOrder} />}
+            {mode === 'cargo' && !activeOrder && <CargoPanel distance={routeDistance} timeMin={routeTime} hasDestination={hasDestinationForPanels} onOrder={handleCargoOrder} />}
             {mode === 'scooter' && <ScooterPanel />}
             <div style={{ marginTop: 14, background: '#F7F8FA', borderRadius: 13, padding: '10px 13px', display: 'flex', justifyContent: 'space-between' }}>
               <div><div style={{ fontWeight: 700, fontSize: 13 }}>📞 +7 (775) 911-11-11</div><div style={{ fontSize: 11, color: '#888' }}>Телефон арқылы шақыру</div></div><span>→</span>
@@ -477,7 +494,7 @@ export default function Mainpage({ currentUser, onLogout }: Props) {
             </div>
             <button onClick={onLogout} style={{ border: '1px solid #EDEDED', background: '#fff', padding: '7px 12px', borderRadius: 10, fontSize: 12, fontWeight: 600 }}>Шығу</button>
           </div>
-          {mode === 'taxi' && activeBanner}
+          {activeBanner}
           <div style={{ display: 'flex', gap: 6, overflowX: 'auto', paddingBottom: 6, marginBottom: 10 }}>
             {MODES.map(m => (
               <button key={m.id} onClick={() => setMode(m.id)} style={{ flexShrink: 0, padding: '9px 13px', borderRadius: 20, border: mode === m.id ? `2px solid ${m.color}` : '1px solid #EDEDED', fontWeight: 700, fontSize: 13, background: mode === m.id ? `${m.color}14` : '#fff', color: mode === m.id ? m.color : '#555' }}>{m.label}</button>
@@ -540,8 +557,8 @@ export default function Mainpage({ currentUser, onLogout }: Props) {
               <button onClick={() => alert(`🚌 ${selectedBus} — орын сақталды!`)} style={{ marginTop: 11, width: '100%', padding: '14px 0', borderRadius: 13, border: 'none', background: '#FF9500', color: '#fff', fontWeight: 800 }}>{selectedBus} — орын алу • 200₸</button>
             </>
           )}
-          {mode === 'delivery' && <DeliveryPanel distance={routeDistance} timeMin={routeTime} hasDestination={!!toPos} onOrder={(price) => alert(`📦 Жеткізу қабылданды!\n${from} → ${to}\nБаға: ${price}₸ • ~${routeTime} мин`)} />}
-          {mode === 'cargo' && <CargoPanel distance={routeDistance} timeMin={routeTime} hasDestination={!!toPos} onOrder={(price, name, loaders) => alert(`🚚 Жүк қабылданды!\n${name} • ${price}₸\nЖүк тиеуші: ${loaders ? 'Иә' : 'Жоқ'}`)} />}
+          {mode === 'delivery' && !activeOrder && <DeliveryPanel distance={routeDistance} timeMin={routeTime} hasDestination={hasDestinationForPanels} onOrder={handleDeliveryOrder} />}
+          {mode === 'cargo' && !activeOrder && <CargoPanel distance={routeDistance} timeMin={routeTime} hasDestination={hasDestinationForPanels} onOrder={handleCargoOrder} />}
           {mode === 'scooter' && <ScooterPanel />}
         </div>
         <div style={{ flex: 1, position: 'relative', height: '100vh', minWidth: 0 }}>
@@ -563,7 +580,7 @@ export default function Mainpage({ currentUser, onLogout }: Props) {
             {mode === 'scooter' && SCOOTERS.map(s => (
               <Marker key={s.id} position={s.pos} icon={icon}><Popup>🛴 {s.name}<br />🔋 {s.battery}% • {s.price}</Popup></Marker>
             ))}
-            {mode === 'taxi' && driverMarkers}
+            {driverMarkers}
           </MapContainer>
         </div>
         <AiHelper />
